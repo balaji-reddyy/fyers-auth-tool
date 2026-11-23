@@ -135,23 +135,37 @@
             <!-- Status / Info Banner -->
             <div id="auditInfoMsg" class="text-xs font-mono text-slate-400">Select date and click Refresh Logs to load snapshot.</div>
 
-            <!-- Tabular View -->
-            <div class="overflow-x-auto border border-slate-700 rounded-lg max-h-[28rem] overflow-y-auto">
-                <table class="min-w-full divide-y divide-slate-700 text-xs">
-                    <thead class="bg-slate-900 sticky top-0">
-                        <tr>
-                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Signal Time</th>
-                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Symbol</th>
-                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Strategy</th>
-                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Side</th>
-                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Status</th>
-                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Stage</th>
-                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Reason</th>
-                        </tr>
-                    </thead>
+            <!-- Vertical-Header Transposed Tabular View -->
+            <div class="overflow-x-auto border border-slate-700 rounded-lg max-h-[32rem] overflow-y-auto">
+                <table class="min-w-full divide-y divide-slate-800 text-xs">
                     <tbody id="auditTableBody" class="divide-y divide-slate-800 bg-slate-900/40">
                         <tr>
-                            <td colspan="7" class="px-3 py-6 text-center text-slate-500">No records loaded yet.</td>
+                            <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32">Signal Time</th>
+                            <td class="px-3 py-2.5 text-slate-500">No records loaded yet.</td>
+                        </tr>
+                        <tr>
+                            <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32">Symbol</th>
+                            <td class="px-3 py-2.5 text-slate-500">-</td>
+                        </tr>
+                        <tr>
+                            <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32">Strategy</th>
+                            <td class="px-3 py-2.5 text-slate-500">-</td>
+                        </tr>
+                        <tr>
+                            <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32">Side</th>
+                            <td class="px-3 py-2.5 text-slate-500">-</td>
+                        </tr>
+                        <tr>
+                            <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32">Status</th>
+                            <td class="px-3 py-2.5 text-slate-500">-</td>
+                        </tr>
+                        <tr>
+                            <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32">Stage</th>
+                            <td class="px-3 py-2.5 text-slate-500">-</td>
+                        </tr>
+                        <tr>
+                            <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32">Reason</th>
+                            <td class="px-3 py-2.5 text-slate-500">-</td>
                         </tr>
                     </tbody>
                 </table>
@@ -272,7 +286,7 @@
 
             const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
             infoEl.textContent = `Fetching audit snapshot for ${tradeDate}...`;
-            tbody.innerHTML = '<tr><td colspan="7" class="px-3 py-6 text-center text-slate-400">Loading logs from AWS...</td></tr>';
+            tbody.innerHTML = renderVerticalEmptyState('Loading logs from AWS...');
 
             try {
                 let url = `${PROFILES_API_URL}?req_type=audit_logs&trade_date=${encodeURIComponent(tradeDate)}`;
@@ -287,7 +301,7 @@
 
                 if (response.status === 401) {
                     infoEl.textContent = "Unauthorized (401): Please sign out and authenticate again.";
-                    tbody.innerHTML = '<tr><td colspan="7" class="px-3 py-6 text-center text-red-400">Session passcode required. Click Signout and re-authenticate.</td></tr>';
+                    tbody.innerHTML = renderVerticalEmptyState('Session passcode required. Click Signout and re-authenticate.', true);
                     return;
                 }
 
@@ -304,7 +318,7 @@
                 renderAuditTable();
             } catch (err) {
                 infoEl.textContent = `Error loading audit logs: ${err.message}`;
-                tbody.innerHTML = `<tr><td colspan="7" class="px-3 py-6 text-center text-red-400">Failed to load logs: ${escapeHtml(err.message)}</td></tr>`;
+                tbody.innerHTML = renderVerticalEmptyState(`Failed to load logs: ${escapeHtml(err.message)}`, true);
             }
         }
 
@@ -335,32 +349,68 @@
             });
 
             if (filtered.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" class="px-3 py-6 text-center text-slate-500">No matching audit records found.</td></tr>';
+                tbody.innerHTML = renderVerticalEmptyState('No matching audit records found.');
                 return;
             }
 
-            tbody.innerHTML = filtered.map(item => {
-                const st = String(item.final_status || 'UNKNOWN').toUpperCase();
-                let badgeClass = 'bg-slate-700 text-slate-200';
-                if (st === 'EXECUTED') badgeClass = 'bg-emerald-900/70 text-emerald-300 border border-emerald-700/50';
-                else if (st === 'PARKED_QUEUE') badgeClass = 'bg-amber-900/70 text-amber-300 border border-amber-700/50';
-                else if (st === 'REJECTED') badgeClass = 'bg-rose-900/70 text-rose-300 border border-rose-700/50';
+            const fields = [
+                { key: 'signal_time', label: 'Signal Time' },
+                { key: 'symbol', label: 'Symbol' },
+                { key: 'strategy', label: 'Strategy' },
+                { key: 'order_type', label: 'Side' },
+                { key: 'final_status', label: 'Status' },
+                { key: 'rejection_stage', label: 'Stage' },
+                { key: 'reason', label: 'Reason' }
+            ];
 
-                const side = String(item.order_type || '-').toUpperCase();
-                const sideClass = side === 'LONG' ? 'text-emerald-400' : (side === 'SHORT' ? 'text-rose-400' : 'text-slate-300');
+            tbody.innerHTML = fields.map(field => {
+                const cells = filtered.map(item => {
+                    if (field.key === 'signal_time') {
+                        return `<td class="px-3 py-2.5 font-mono text-slate-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.signal_time || '-')}</td>`;
+                    }
+                    if (field.key === 'symbol') {
+                        return `<td class="px-3 py-2.5 font-bold text-orange-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.symbol || '-')}</td>`;
+                    }
+                    if (field.key === 'strategy') {
+                        return `<td class="px-3 py-2.5 text-slate-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.strategy || '-')}</td>`;
+                    }
+                    if (field.key === 'order_type') {
+                        const side = String(item.order_type || '-').toUpperCase();
+                        const sideClass = side === 'LONG' ? 'text-emerald-400' : (side === 'SHORT' ? 'text-rose-400' : 'text-slate-300');
+                        return `<td class="px-3 py-2.5 font-semibold ${sideClass} border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(side)}</td>`;
+                    }
+                    if (field.key === 'final_status') {
+                        const st = String(item.final_status || 'UNKNOWN').toUpperCase();
+                        let badgeClass = 'bg-slate-700 text-slate-200';
+                        if (st === 'EXECUTED') badgeClass = 'bg-emerald-900/70 text-emerald-300 border border-emerald-700/50';
+                        else if (st === 'PARKED_QUEUE') badgeClass = 'bg-amber-900/70 text-amber-300 border border-amber-700/50';
+                        else if (st === 'REJECTED') badgeClass = 'bg-rose-900/70 text-rose-300 border border-rose-700/50';
+                        return `<td class="px-3 py-2.5 border-r border-slate-800/80 min-w-[210px] align-top"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${badgeClass}">${escapeHtml(st)}</span></td>`;
+                    }
+                    if (field.key === 'rejection_stage') {
+                        return `<td class="px-3 py-2.5 font-mono text-slate-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.rejection_stage || '-')}</td>`;
+                    }
+                    return `<td class="px-3 py-2.5 text-slate-300 border-r border-slate-800/80 min-w-[210px] max-w-[280px] whitespace-normal break-words align-top">${escapeHtml(item.reason || '-')}</td>`;
+                }).join('');
 
                 return `
-                    <tr class="hover:bg-slate-800/60 transition">
-                        <td class="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(item.signal_time || '-')}</td>
-                        <td class="px-3 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml(item.symbol || '-')}</td>
-                        <td class="px-3 py-2 text-slate-300 whitespace-nowrap">${escapeHtml(item.strategy || '-')}</td>
-                        <td class="px-3 py-2 font-semibold ${sideClass} whitespace-nowrap">${escapeHtml(side)}</td>
-                        <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${badgeClass}">${escapeHtml(st)}</span></td>
-                        <td class="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(item.rejection_stage || '-')}</td>
-                        <td class="px-3 py-2 text-slate-300">${escapeHtml(item.reason || '-')}</td>
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32 align-top whitespace-nowrap">${field.label}</th>
+                        ${cells}
                     </tr>
                 `;
             }).join('');
+        }
+
+        function renderVerticalEmptyState(message, isError = false) {
+            const labels = ['Signal Time', 'Symbol', 'Strategy', 'Side', 'Status', 'Stage', 'Reason'];
+            const textClass = isError ? 'text-red-400' : 'text-slate-400';
+            return labels.map((label, idx) => `
+                <tr>
+                    <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32 whitespace-nowrap">${label}</th>
+                    <td class="px-3 py-2.5 ${idx === 0 ? textClass : 'text-slate-600'}">${idx === 0 ? escapeHtml(message) : '-'}</td>
+                </tr>
+            `).join('');
         }
 
         function escapeHtml(str) {
