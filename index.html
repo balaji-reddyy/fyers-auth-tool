@@ -10,7 +10,7 @@
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
 
     <!-- Main Dashboard Container -->
-    <div class="w-full max-w-xl bg-slate-800 border border-slate-700 rounded-xl shadow-2xl p-6 space-y-6">
+    <div id="mainContainer" class="w-full max-w-xl bg-slate-800 border border-slate-700 rounded-xl shadow-2xl p-6 space-y-6 transition-all duration-200">
         
         <!-- Header -->
         <div class="border-b border-slate-700 pb-4 flex justify-between items-center">
@@ -21,54 +21,141 @@
             <button onclick="resetSession()" class="bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded text-xs font-semibold transition text-orange-300">Signout</button>
         </div>
 
-        <!-- Main Form Group -->
-        <div class="space-y-4">
-            <!-- User Selection Dropdown -->
-            <div>
-                <label class="block text-sm font-medium text-slate-300 mb-1">Select User Profile</label>
-                <select id="userSelect" onchange="onUserChange()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none">
-                    <option value="">-- Choose User --</option>
-                </select>
+        <!-- Navigation Tabs -->
+        <div class="flex space-x-2 border-b border-slate-700 pb-2">
+            <button id="tabBtnAuth" onclick="switchTab('auth')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-orange-600 text-white transition">
+                Login & Token Sync
+            </button>
+            <button id="tabBtnAudit" onclick="switchTab('audit')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
+                Live Audit Snapshot
+            </button>
+        </div>
+
+        <!-- TAB 1: EXISTING AUTH & TOKEN SYNC (100% UNCHANGED) -->
+        <div id="tabAuth" class="space-y-6">
+            <!-- Main Form Group -->
+            <div class="space-y-4">
+                <!-- User Selection Dropdown -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">Select User Profile</label>
+                    <select id="userSelect" onchange="onUserChange()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none">
+                        <option value="">-- Choose User --</option>
+                    </select>
+                </div>
+
+                <!-- Profile details display (Masked App ID & Hash ID) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
+                    <div><span class="text-slate-400">App ID:</span> <span id="lblClientId" class="font-mono text-orange-300">****</span></div>
+                    <div><span class="text-slate-400">App Hash ID:</span> <span id="lblHashId" class="font-mono text-orange-300">****</span></div>
+                    <div class="sm:col-span-2 truncate"><span class="text-slate-400">Redirect URL:</span> <span id="lblRedirectUrl" class="font-mono text-slate-300">-</span></div>
+                </div>
+
+                <!-- Step 1: Generate Auth URL -->
+                <div>
+                    <button onclick="generateAuthUrl()" class="w-full bg-blue-600 hover:bg-blue-500 font-medium py-2.5 px-4 rounded-lg text-sm transition shadow-md flex items-center justify-center space-x-2">
+                        <span>1. Open Fyers Login & Get Code</span>
+                    </button>
+                </div>
+
+                <!-- Step 2: Paste Redirect URL / Auth Code -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">Paste Redirect URL / Auth Code Here</label>
+                    <textarea id="redirectUrlInput" rows="3" placeholder="Paste the full redirect URL or auth code here after logging in..." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs font-mono focus:ring-2 focus:ring-orange-500 outline-none"></textarea>
+                </div>
+
+                <!-- Checkbox for Cloud Sync -->
+                <div class="flex items-center space-x-2">
+                    <input type="checkbox" id="syncCloudCheck" checked class="w-4 h-4 text-orange-500 bg-slate-900 border-slate-700 rounded focus:ring-orange-500">
+                    <label for="syncCloudCheck" class="text-xs font-medium text-slate-300">Sync Access Token to AWS Cloud Gateway</label>
+                </div>
+
+                <!-- Step 2 Action Button -->
+                <div>
+                    <button onclick="validateAuthCode()" class="w-full bg-orange-600 hover:bg-orange-500 font-medium py-2.5 px-4 rounded-lg text-sm transition shadow-md">
+                        2. Validate & Generate Access Token
+                    </button>
+                </div>
             </div>
 
-            <!-- Profile details display (Masked App ID & Hash ID) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
-                <div><span class="text-slate-400">App ID:</span> <span id="lblClientId" class="font-mono text-orange-300">****</span></div>
-                <div><span class="text-slate-400">App Hash ID:</span> <span id="lblHashId" class="font-mono text-orange-300">****</span></div>
-                <div class="sm:col-span-2 truncate"><span class="text-slate-400">Redirect URL:</span> <span id="lblRedirectUrl" class="font-mono text-slate-300">-</span></div>
-            </div>
-
-            <!-- Step 1: Generate Auth URL -->
-            <div>
-                <button onclick="generateAuthUrl()" class="w-full bg-blue-600 hover:bg-blue-500 font-medium py-2.5 px-4 rounded-lg text-sm transition shadow-md flex items-center justify-center space-x-2">
-                    <span>1. Open Fyers Login & Get Code</span>
-                </button>
-            </div>
-
-            <!-- Step 2: Paste Redirect URL / Auth Code -->
-            <div>
-                <label class="block text-sm font-medium text-slate-300 mb-1">Paste Redirect URL / Auth Code Here</label>
-                <textarea id="redirectUrlInput" rows="3" placeholder="Paste the full redirect URL or auth code here after logging in..." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs font-mono focus:ring-2 focus:ring-orange-500 outline-none"></textarea>
-            </div>
-
-            <!-- Checkbox for Cloud Sync -->
-            <div class="flex items-center space-x-2">
-                <input type="checkbox" id="syncCloudCheck" checked class="w-4 h-4 text-orange-500 bg-slate-900 border-slate-700 rounded focus:ring-orange-500">
-                <label for="syncCloudCheck" class="text-xs font-medium text-slate-300">Sync Access Token to AWS Cloud Gateway</label>
-            </div>
-
-            <!-- Step 2 Action Button -->
-            <div>
-                <button onclick="validateAuthCode()" class="w-full bg-orange-600 hover:bg-orange-500 font-medium py-2.5 px-4 rounded-lg text-sm transition shadow-md">
-                    2. Validate & Generate Access Token
-                </button>
+            <!-- Output Log Box -->
+            <div class="space-y-1">
+                <label class="block text-xs font-medium text-slate-400">Execution Status / Token Output</label>
+                <pre id="outputLog" class="w-full bg-black/60 border border-slate-700 rounded-lg p-3 text-xs font-mono text-green-400 h-44 overflow-y-auto whitespace-pre-wrap"></pre>
             </div>
         </div>
 
-        <!-- Output Log Box -->
-        <div class="space-y-1">
-            <label class="block text-xs font-medium text-slate-400">Execution Status / Token Output</label>
-            <pre id="outputLog" class="w-full bg-black/60 border border-slate-700 rounded-lg p-3 text-xs font-mono text-green-400 h-44 overflow-y-auto whitespace-pre-wrap"></pre>
+        <!-- TAB 2: LIVE AUDIT SNAPSHOT (trade_audit_logs) -->
+        <div id="tabAudit" class="hidden space-y-4">
+            <!-- Controls Bar -->
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Trade Date</label>
+                    <input type="date" id="auditDateInput" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Strategy Filter</label>
+                    <input type="text" id="auditStrategyFilter" placeholder="All (e.g. stabit)" oninput="renderAuditTable()" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Status Filter</label>
+                    <select id="auditStatusFilter" onchange="renderAuditTable()" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                        <option value="ALL">All Statuses</option>
+                        <option value="EXECUTED">EXECUTED</option>
+                        <option value="PARKED_QUEUE">PARKED_QUEUE</option>
+                        <option value="REJECTED">REJECTED</option>
+                    </select>
+                </div>
+                <div class="flex items-end">
+                    <button onclick="fetchAuditLogs()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                        Refresh Logs
+                    </button>
+                </div>
+            </div>
+
+            <!-- Summary Counters -->
+            <div class="grid grid-cols-4 gap-2 text-center text-xs">
+                <div class="bg-slate-900/70 border border-slate-700/60 rounded-lg p-2">
+                    <div class="text-slate-400 text-[11px]">Total</div>
+                    <div id="statTotal" class="font-bold text-slate-100 text-sm">0</div>
+                </div>
+                <div class="bg-emerald-950/40 border border-emerald-700/40 rounded-lg p-2">
+                    <div class="text-emerald-400 text-[11px]">Executed</div>
+                    <div id="statExecuted" class="font-bold text-emerald-300 text-sm">0</div>
+                </div>
+                <div class="bg-amber-950/40 border border-amber-700/40 rounded-lg p-2">
+                    <div class="text-amber-400 text-[11px]">Parked</div>
+                    <div id="statParked" class="font-bold text-amber-300 text-sm">0</div>
+                </div>
+                <div class="bg-rose-950/40 border border-rose-700/40 rounded-lg p-2">
+                    <div class="text-rose-400 text-[11px]">Rejected</div>
+                    <div id="statRejected" class="font-bold text-rose-300 text-sm">0</div>
+                </div>
+            </div>
+
+            <!-- Status / Info Banner -->
+            <div id="auditInfoMsg" class="text-xs font-mono text-slate-400">Select date and click Refresh Logs to load snapshot.</div>
+
+            <!-- Tabular View -->
+            <div class="overflow-x-auto border border-slate-700 rounded-lg max-h-[28rem] overflow-y-auto">
+                <table class="min-w-full divide-y divide-slate-700 text-xs">
+                    <thead class="bg-slate-900 sticky top-0">
+                        <tr>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Signal Time</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Symbol</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Strategy</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Side</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Status</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Stage</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Reason</th>
+                        </tr>
+                    </thead>
+                    <tbody id="auditTableBody" class="divide-y divide-slate-800 bg-slate-900/40">
+                        <tr>
+                            <td colspan="7" class="px-3 py-6 text-center text-slate-500">No records loaded yet.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
@@ -104,11 +191,20 @@
         let profiles = [];
         let temporaryAuthToken = null; 
         let pendingAuditProfile = null;
+        let cachedAuditLogs = [];
 
         const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
         window.onload = function() {
             try {
+                // Default audit date picker to today's local date (YYYY-MM-DD)
+                const today = new Date();
+                const yyyy = today.getFullYear();
+                const mm = String(today.getMonth() + 1).padStart(2, '0');
+                const dd = String(today.getDate()).padStart(2, '0');
+                const dateInput = document.getElementById('auditDateInput');
+                if (dateInput) dateInput.value = `${yyyy}-${mm}-${dd}`;
+
                 const savedProfiles = sessionStorage.getItem('fyers_cached_profiles');
                 if (savedProfiles) {
                     profiles = JSON.parse(savedProfiles);
@@ -122,6 +218,159 @@
                 logMessage("Init note: " + e.message);
             }
         };
+
+        function switchTab(tabName) {
+            const container = document.getElementById('mainContainer');
+            const tabAuth = document.getElementById('tabAuth');
+            const tabAudit = document.getElementById('tabAudit');
+            const btnAuth = document.getElementById('tabBtnAuth');
+            const btnAudit = document.getElementById('tabBtnAudit');
+
+            if (tabName === 'audit') {
+                tabAuth.classList.add('hidden');
+                tabAudit.classList.remove('hidden');
+                container.classList.remove('max-w-xl');
+                container.classList.add('max-w-5xl');
+
+                btnAudit.classList.remove('bg-slate-700', 'text-slate-300');
+                btnAudit.classList.add('bg-orange-600', 'text-white');
+                btnAuth.classList.remove('bg-orange-600', 'text-white');
+                btnAuth.classList.add('bg-slate-700', 'text-slate-300');
+
+                if (cachedAuditLogs.length === 0) {
+                    fetchAuditLogs();
+                }
+            } else {
+                tabAudit.classList.add('hidden');
+                tabAuth.classList.remove('hidden');
+                container.classList.remove('max-w-5xl');
+                container.classList.add('max-w-xl');
+
+                btnAuth.classList.remove('bg-slate-700', 'text-slate-300');
+                btnAuth.classList.add('bg-orange-600', 'text-white');
+                btnAudit.classList.remove('bg-orange-600', 'text-white');
+                btnAudit.classList.add('bg-slate-700', 'text-slate-300');
+            }
+        }
+
+        function formatDateToDDMMYYYY(isoDateStr) {
+            if (!isoDateStr || !isoDateStr.includes('-')) return '';
+            const [yyyy, mm, dd] = isoDateStr.split('-');
+            return `${dd}-${mm}-${yyyy}`;
+        }
+
+        async function fetchAuditLogs() {
+            const infoEl = document.getElementById('auditInfoMsg');
+            const tbody = document.getElementById('auditTableBody');
+            const isoDate = document.getElementById('auditDateInput').value;
+            const tradeDate = formatDateToDDMMYYYY(isoDate);
+
+            if (!tradeDate) {
+                infoEl.textContent = "Please choose a valid trade date.";
+                return;
+            }
+
+            const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+            infoEl.textContent = `Fetching audit snapshot for ${tradeDate}...`;
+            tbody.innerHTML = '<tr><td colspan="7" class="px-3 py-6 text-center text-slate-400">Loading logs from AWS...</td></tr>';
+
+            try {
+                let url = `${PROFILES_API_URL}?req_type=audit_logs&trade_date=${encodeURIComponent(tradeDate)}`;
+                if (passcode) {
+                    url += `&passcode=${encodeURIComponent(passcode)}`;
+                }
+
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                if (response.status === 401) {
+                    infoEl.textContent = "Unauthorized (401): Please sign out and authenticate again.";
+                    tbody.innerHTML = '<tr><td colspan="7" class="px-3 py-6 text-center text-red-400">Session passcode required. Click Signout and re-authenticate.</td></tr>';
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`Server returned status ${response.status}`);
+                }
+
+                const data = await response.json();
+                cachedAuditLogs = Array.isArray(data) ? data : (data.logs || data.items || []);
+                // Sort newest first by event_id
+                cachedAuditLogs.sort((a, b) => String(b.event_id || '').localeCompare(String(a.event_id || '')));
+
+                infoEl.textContent = `Loaded ${cachedAuditLogs.length} event(s) for ${tradeDate} at ${new Date().toLocaleTimeString()}.`;
+                renderAuditTable();
+            } catch (err) {
+                infoEl.textContent = `Error loading audit logs: ${err.message}`;
+                tbody.innerHTML = `<tr><td colspan="7" class="px-3 py-6 text-center text-red-400">Failed to load logs: ${escapeHtml(err.message)}</td></tr>`;
+            }
+        }
+
+        function renderAuditTable() {
+            const tbody = document.getElementById('auditTableBody');
+            const strategyFilter = (document.getElementById('auditStrategyFilter').value || '').trim().toLowerCase();
+            const statusFilter = (document.getElementById('auditStatusFilter').value || 'ALL').toUpperCase();
+
+            // Update counters across all logs for the date
+            let execCount = 0, parkCount = 0, rejCount = 0;
+            cachedAuditLogs.forEach(item => {
+                const st = String(item.final_status || '').toUpperCase();
+                if (st === 'EXECUTED') execCount++;
+                else if (st === 'PARKED_QUEUE') parkCount++;
+                else if (st === 'REJECTED') rejCount++;
+            });
+            document.getElementById('statTotal').textContent = cachedAuditLogs.length;
+            document.getElementById('statExecuted').textContent = execCount;
+            document.getElementById('statParked').textContent = parkCount;
+            document.getElementById('statRejected').textContent = rejCount;
+
+            const filtered = cachedAuditLogs.filter(item => {
+                const st = String(item.final_status || '').toUpperCase();
+                const strat = String(item.strategy || '').toLowerCase();
+                const matchesStatus = (statusFilter === 'ALL') || (st === statusFilter);
+                const matchesStrat = !strategyFilter || strat.includes(strategyFilter);
+                return matchesStatus && matchesStrat;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="px-3 py-6 text-center text-slate-500">No matching audit records found.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(item => {
+                const st = String(item.final_status || 'UNKNOWN').toUpperCase();
+                let badgeClass = 'bg-slate-700 text-slate-200';
+                if (st === 'EXECUTED') badgeClass = 'bg-emerald-900/70 text-emerald-300 border border-emerald-700/50';
+                else if (st === 'PARKED_QUEUE') badgeClass = 'bg-amber-900/70 text-amber-300 border border-amber-700/50';
+                else if (st === 'REJECTED') badgeClass = 'bg-rose-900/70 text-rose-300 border border-rose-700/50';
+
+                const side = String(item.order_type || '-').toUpperCase();
+                const sideClass = side === 'LONG' ? 'text-emerald-400' : (side === 'SHORT' ? 'text-rose-400' : 'text-slate-300');
+
+                return `
+                    <tr class="hover:bg-slate-800/60 transition">
+                        <td class="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(item.signal_time || '-')}</td>
+                        <td class="px-3 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml(item.symbol || '-')}</td>
+                        <td class="px-3 py-2 text-slate-300 whitespace-nowrap">${escapeHtml(item.strategy || '-')}</td>
+                        <td class="px-3 py-2 font-semibold ${sideClass} whitespace-nowrap">${escapeHtml(side)}</td>
+                        <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${badgeClass}">${escapeHtml(st)}</span></td>
+                        <td class="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(item.rejection_stage || '-')}</td>
+                        <td class="px-3 py-2 text-slate-300">${escapeHtml(item.reason || '-')}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
 
         async function verifyAndLoadProfiles() {
             const passcodeField = document.getElementById('passcodeInput');
@@ -158,6 +407,7 @@
                 profiles = Array.isArray(data) ? data : (data.profiles || []);
 
                 sessionStorage.setItem('fyers_cached_profiles', JSON.stringify(profiles));
+                sessionStorage.setItem('fyers_session_passcode', passcode);
                 document.getElementById('passcodeModal').classList.add('hidden');
                 populateDropdown();
                 logMessage("Profiles loaded successfully from AWS DynamoDB.");
@@ -184,6 +434,7 @@
 
         function resetSession() {
             sessionStorage.removeItem('fyers_cached_profiles');
+            sessionStorage.removeItem('fyers_session_passcode');
             temporaryAuthToken = null;
             location.reload();
         }
@@ -286,7 +537,8 @@
                         await syncTokenToCloud(p, temporaryAuthToken);
                     }
                 } else {
-                    logMessage(`[Stage 1: Fyers Auth] 🔴 FAILURE.\nResponse: ${JSON.stringify(data, null, 2)}`);
+                    logMessage(`[Stage 1: Fyers Auth] 🔴 FAILURE.
+Response: ${JSON.stringify(data, null, 2)}`);
                 }
 
             } catch (error) {
@@ -392,7 +644,8 @@
             const logBox = document.getElementById('outputLog');
             if (!logBox) return;
             const timestamp = new Date().toLocaleTimeString();
-            logBox.textContent += `[${timestamp}] ${text}\n`;
+            logBox.textContent += `[${timestamp}] ${text}
+`;
             logBox.scrollTop = logBox.scrollHeight;
         }
     </script>
