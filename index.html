@@ -197,11 +197,120 @@
             </div>
         </div>
 
-        <!-- TAB 3: ANALYTICS (Placeholder for upcoming implementation) -->
+        <!-- TAB 3: ANALYTICS (Counterfactual Missed Opportunity & Capital Saved) -->
         <div id="tabAnalytics" class="hidden space-y-4">
-            <div class="bg-slate-900/60 border border-slate-700/70 rounded-xl p-8 text-center space-y-2">
-                <h2 class="text-base font-bold text-orange-400">Strategy Analytics</h2>
-                <p class="text-xs text-slate-400">Analytics workspace ready — we will wire charts and performance metrics here next.</p>
+            <!-- Dimension & Date Range Filter Bar -->
+            <div class="grid grid-cols-1 sm:grid-cols-6 gap-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
+                <div class="sm:col-span-2">
+                    <label class="block text-[11px] text-slate-400 mb-1">Dimension (request_type)</label>
+                    <select id="analyticsRequestType" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-orange-300 focus:ring-2 focus:ring-orange-500 outline-none">
+                        <option value="queue_counterfactual" selected>queue_counterfactual (Missed vs. Saved)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Start Date</label>
+                    <input type="date" id="analyticsStartDate" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">End Date</label>
+                    <input type="date" id="analyticsEndDate" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Strategy</label>
+                    <input type="text" id="analyticsStrategy" value="stabit" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                </div>
+                <div class="flex items-end">
+                    <button onclick="fetchCounterfactualAnalytics()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                        Run Dimension
+                    </button>
+                </div>
+            </div>
+
+            <!-- Granularity Toggle & 3:30 PM IST Cutoff Status -->
+            <div class="flex flex-wrap justify-between items-center gap-2 bg-slate-900/40 px-3 py-2 rounded-lg border border-slate-700/50 text-xs">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[11px] text-slate-400 mr-1">Granularity:</span>
+                    <button id="granBtnCumulative" onclick="setAnalyticsGranularity('cumulative')" class="px-3 py-1 rounded text-xs font-semibold bg-orange-600 text-white transition">
+                        Cumulative
+                    </button>
+                    <button id="granBtnDaily" onclick="setAnalyticsGranularity('daily')" class="px-3 py-1 rounded text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
+                        Day-wise
+                    </button>
+                    <button disabled title="Coming soon" class="px-3 py-1 rounded text-xs font-semibold bg-slate-800/70 text-slate-500 border border-slate-700/50 cursor-not-allowed">
+                        Weekly (Soon)
+                    </button>
+                    <button disabled title="Coming soon" class="px-3 py-1 rounded text-xs font-semibold bg-slate-800/70 text-slate-500 border border-slate-700/50 cursor-not-allowed">
+                        Monthly (Soon)
+                    </button>
+                </div>
+                <div id="analyticsCutoffBadge" class="font-mono text-[11px] text-slate-300">
+                    Cutoff Rule: Today included only at/after 3:30 PM IST
+                </div>
+            </div>
+
+            <!-- Cumulative Summary Cards -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+                <div class="bg-emerald-950/40 border border-emerald-700/50 rounded-lg p-2.5">
+                    <div class="text-emerald-400 text-[11px]">Missed Opportunity</div>
+                    <div id="anaMissedOpp" class="font-bold font-mono text-emerald-300 text-sm mt-0.5">₹0.00</div>
+                </div>
+                <div class="bg-blue-950/40 border border-blue-700/50 rounded-lg p-2.5">
+                    <div class="text-blue-400 text-[11px]">Capital Saved</div>
+                    <div id="anaCapitalSaved" class="font-bold font-mono text-blue-300 text-sm mt-0.5">₹0.00</div>
+                </div>
+                <div class="bg-slate-900/70 border border-slate-700/60 rounded-lg p-2.5">
+                    <div class="text-slate-400 text-[11px]">Net Counterfactual</div>
+                    <div id="anaNetPnl" class="font-bold font-mono text-slate-100 text-sm mt-0.5">₹0.00</div>
+                </div>
+                <div class="bg-slate-900/70 border border-slate-700/60 rounded-lg p-2.5">
+                    <div class="text-slate-400 text-[11px]">Eligible Signals</div>
+                    <div id="anaSignalCount" class="font-bold font-mono text-orange-300 text-sm mt-0.5">0</div>
+                </div>
+            </div>
+
+            <div id="analyticsStatusMsg" class="text-xs font-mono text-slate-400">Select a date range and click Calculate Counterfactuals.</div>
+
+            <!-- View A: Cumulative Signals Table -->
+            <div id="analyticsCumulativeView" class="overflow-x-auto border border-slate-700 rounded-lg max-h-[28rem] overflow-y-auto">
+                <table class="min-w-full divide-y divide-slate-800 text-xs">
+                    <thead class="bg-slate-900 sticky top-0">
+                        <tr>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Date</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Time</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Symbol</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Side</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Outcome</th>
+                            <th class="px-3 py-2 text-right font-semibold text-emerald-300">Missed Opp</th>
+                            <th class="px-3 py-2 text-right font-semibold text-blue-300">Cap Saved</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Detail</th>
+                        </tr>
+                    </thead>
+                    <tbody id="analyticsSignalsBody" class="divide-y divide-slate-800 bg-slate-900/40">
+                        <tr>
+                            <td colspan="8" class="px-3 py-6 text-center text-slate-500">No counterfactual signals evaluated yet.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- View B: Day-wise Breakdown Table -->
+            <div id="analyticsDailyView" class="hidden overflow-x-auto border border-slate-700 rounded-lg max-h-[28rem] overflow-y-auto">
+                <table class="min-w-full divide-y divide-slate-800 text-xs">
+                    <thead class="bg-slate-900 sticky top-0">
+                        <tr>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Trade Date</th>
+                            <th class="px-3 py-2 text-right font-semibold text-slate-300">Signals</th>
+                            <th class="px-3 py-2 text-right font-semibold text-emerald-300">Missed Opportunity</th>
+                            <th class="px-3 py-2 text-right font-semibold text-blue-300">Capital Saved</th>
+                            <th class="px-3 py-2 text-right font-semibold text-slate-300">Net P&L</th>
+                        </tr>
+                    </thead>
+                    <tbody id="analyticsDailyBody" class="divide-y divide-slate-800 bg-slate-900/40">
+                        <tr>
+                            <td colspan="5" class="px-3 py-6 text-center text-slate-500">No day-wise breakdown available yet.</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
@@ -266,6 +375,136 @@
             }
         };
 
+        let analyticsGranularity = 'cumulative';
+        let cachedAnalyticsData = null;
+
+        function initAnalyticsDates() {
+            const startEl = document.getElementById('analyticsStartDate');
+            const endEl = document.getElementById('analyticsEndDate');
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            const isoToday = `${yyyy}-${mm}-${dd}`;
+            if (startEl && !startEl.value) startEl.value = isoToday;
+            if (endEl && !endEl.value) endEl.value = isoToday;
+        }
+
+        function setAnalyticsGranularity(mode) {
+            analyticsGranularity = mode === 'daily' ? 'daily' : 'cumulative';
+            const btnCum = document.getElementById('granBtnCumulative');
+            const btnDay = document.getElementById('granBtnDaily');
+            const viewCum = document.getElementById('analyticsCumulativeView');
+            const viewDay = document.getElementById('analyticsDailyView');
+
+            if (analyticsGranularity === 'daily') {
+                btnDay.className = 'px-3 py-1 rounded text-xs font-semibold bg-orange-600 text-white transition';
+                btnCum.className = 'px-3 py-1 rounded text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition';
+                viewCum.classList.add('hidden');
+                viewDay.classList.remove('hidden');
+            } else {
+                btnCum.className = 'px-3 py-1 rounded text-xs font-semibold bg-orange-600 text-white transition';
+                btnDay.className = 'px-3 py-1 rounded text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition';
+                viewDay.classList.add('hidden');
+                viewCum.classList.remove('hidden');
+            }
+            renderAnalyticsViews();
+        }
+
+        function formatRupee(val) {
+            const num = Number(val) || 0;
+            return (num < 0 ? '-₹' : '₹') + Math.abs(num).toLocaleString('en-IN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        async function fetchCounterfactualAnalytics() {
+            initAnalyticsDates();
+            const startIso = document.getElementById('analyticsStartDate').value;
+            const endIso = document.getElementById('analyticsEndDate').value;
+            const strategy = (document.getElementById('analyticsStrategy').value || 'stabit').trim();
+            const statusMsg = document.getElementById('analyticsStatusMsg');
+
+            const startDate = formatDateToDDMMYYYY(startIso);
+            const endDate = formatDateToDDMMYYYY(endIso);
+            if (!startDate || !endDate) {
+                statusMsg.textContent = 'Please select valid Start and End dates.';
+                return;
+            }
+
+            const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+            statusMsg.textContent = `Evaluating counterfactuals from ${startDate} to ${endDate}...`;
+
+            try {
+                const reqTypeVal = (document.getElementById('analyticsRequestType')?.value || 'queue_counterfactual').trim();
+                let url = `${PROFILES_API_URL}?request_type=${encodeURIComponent(reqTypeVal)}&start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}&strategy=${encodeURIComponent(strategy)}`;
+                if (passcode) {
+                    url += `&passcode=${encodeURIComponent(passcode)}`;
+                }
+
+                const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+
+                cachedAnalyticsData = await resp.json();
+                const cutoffBadge = document.getElementById('analyticsCutoffBadge');
+                if (cutoffBadge) {
+                    const incText = cachedAnalyticsData.today_included ? 'Included (>= 3:30 PM IST)' : 'Excluded (< 3:30 PM IST)';
+                    cutoffBadge.textContent = `IST ${cachedAnalyticsData.current_ist_time || ''} | Today (${cachedAnalyticsData.today_ist || ''}): ${incText}`;
+                }
+
+                const sum = cachedAnalyticsData.summary || {};
+                document.getElementById('anaMissedOpp').textContent = formatRupee(sum.missed_opportunity);
+                document.getElementById('anaCapitalSaved').textContent = formatRupee(sum.capital_saved);
+                document.getElementById('anaNetPnl').textContent = formatRupee(sum.net_pnl);
+                document.getElementById('anaSignalCount').textContent = sum.evaluated_signals || 0;
+
+                statusMsg.textContent = `Evaluated ${sum.evaluated_signals || 0} eligible signal(s) (${startDate} to ${endDate}) using SL=${cachedAnalyticsData.strategy_config?.sl_slice}%, Target=${cachedAnalyticsData.strategy_config?.target_percentage}%, Risk=₹${cachedAnalyticsData.strategy_config?.risk_amount}.`;
+                renderAnalyticsViews();
+            } catch (err) {
+                statusMsg.textContent = `Analytics error: ${err.message}`;
+            }
+        }
+
+        function renderAnalyticsViews() {
+            const sigBody = document.getElementById('analyticsSignalsBody');
+            const dayBody = document.getElementById('analyticsDailyBody');
+            if (!cachedAnalyticsData) return;
+
+            const signals = cachedAnalyticsData.signals || [];
+            if (signals.length === 0) {
+                sigBody.innerHTML = '<tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">No eligible queue entries found for the selected range.</td></tr>';
+            } else {
+                sigBody.innerHTML = signals.map(s => `
+                    <tr class="hover:bg-slate-800/50">
+                        <td class="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(s.trade_date)}</td>
+                        <td class="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(s.signal_time)}</td>
+                        <td class="px-3 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml(s.symbol)}</td>
+                        <td class="px-3 py-2 font-semibold ${s.order_type === 'LONG' ? 'text-emerald-400' : 'text-rose-400'} whitespace-nowrap">${escapeHtml(s.order_type)}</td>
+                        <td class="px-3 py-2 font-mono text-slate-200 whitespace-nowrap">${escapeHtml(s.outcome)}</td>
+                        <td class="px-3 py-2 font-mono text-right text-emerald-300 whitespace-nowrap">${formatRupee(s.missed_opportunity)}</td>
+                        <td class="px-3 py-2 font-mono text-right text-blue-300 whitespace-nowrap">${formatRupee(s.capital_saved)}</td>
+                        <td class="px-3 py-2 text-slate-300">${escapeHtml(s.reason || '')}</td>
+                    </tr>
+                `).join('');
+            }
+
+            const daily = cachedAnalyticsData.daily_breakdown || [];
+            if (daily.length === 0) {
+                dayBody.innerHTML = '<tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">No day-wise rows for selected range.</td></tr>';
+            } else {
+                dayBody.innerHTML = daily.map(d => `
+                    <tr class="hover:bg-slate-800/50">
+                        <td class="px-3 py-2 font-mono text-orange-300 font-semibold whitespace-nowrap">${escapeHtml(d.trade_date)}</td>
+                        <td class="px-3 py-2 font-mono text-right text-slate-200">${d.signal_count}</td>
+                        <td class="px-3 py-2 font-mono text-right text-emerald-300">${formatRupee(d.missed_opportunity)}</td>
+                        <td class="px-3 py-2 font-mono text-right text-blue-300">${formatRupee(d.capital_saved)}</td>
+                        <td class="px-3 py-2 font-mono text-right font-semibold ${(d.net_pnl || 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${formatRupee(d.net_pnl)}</td>
+                    </tr>
+                `).join('');
+            }
+        }
+
         function switchTab(tabName) {
             const container = document.getElementById('mainContainer');
             const tabAuth = document.getElementById('tabAuth');
@@ -301,6 +540,7 @@
                 container.classList.add('max-w-5xl');
                 btnAnalytics.classList.remove('bg-slate-700', 'text-slate-300');
                 btnAnalytics.classList.add('bg-orange-600', 'text-white');
+                initAnalyticsDates();
             } else {
                 tabAuth.classList.remove('hidden');
                 container.classList.remove('max-w-5xl');
