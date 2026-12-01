@@ -22,12 +22,15 @@
         </div>
 
         <!-- Navigation Tabs -->
-        <div class="flex space-x-2 border-b border-slate-700 pb-2">
+        <div class="flex flex-wrap gap-2 border-b border-slate-700 pb-2">
             <button id="tabBtnAuth" onclick="switchTab('auth')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-orange-600 text-white transition">
                 Login & Token Sync
             </button>
             <button id="tabBtnAudit" onclick="switchTab('audit')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
                 Live Audit Snapshot
+            </button>
+            <button id="tabBtnAnalytics" onclick="switchTab('analytics')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
+                Analytics
             </button>
         </div>
 
@@ -106,13 +109,35 @@
                     </select>
                 </div>
                 <div class="flex items-end">
-                    <button onclick="fetchAuditLogs()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
-                        Refresh Logs
+                    <button onclick="refreshAuditAndPositions()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                        Refresh All
                     </button>
                 </div>
             </div>
 
-            <!-- Summary Counters -->
+            <!-- FYERS Live P&L Summary Boxes (balaji_reddy) -->
+            <div class="space-y-1.5">
+                <div class="flex justify-between items-center text-[11px] text-slate-400 px-0.5">
+                    <span class="font-semibold text-slate-300">FYERS Live P&L (balaji_reddy)</span>
+                    <span id="pnlStatusNote" class="font-mono text-slate-400">Awaiting refresh...</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                    <div id="cardRealizedPl" class="bg-slate-900/70 border border-slate-700/60 rounded-lg p-2.5">
+                        <div class="text-slate-400 text-[11px]">Realized P&L</div>
+                        <div id="statRealizedPl" class="font-bold font-mono text-slate-100 text-sm mt-0.5">₹0.00</div>
+                    </div>
+                    <div id="cardUnrealizedPl" class="bg-slate-900/70 border border-slate-700/60 rounded-lg p-2.5">
+                        <div class="text-slate-400 text-[11px]">Unrealized P&L</div>
+                        <div id="statUnrealizedPl" class="font-bold font-mono text-slate-100 text-sm mt-0.5">₹0.00</div>
+                    </div>
+                    <div id="cardTotalPl" class="bg-slate-900/70 border border-slate-700/60 rounded-lg p-2.5">
+                        <div class="text-slate-400 text-[11px]">Total P&L</div>
+                        <div id="statTotalPl" class="font-bold font-mono text-slate-100 text-sm mt-0.5">₹0.00</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Event Summary Counters -->
             <div class="grid grid-cols-4 gap-2 text-center text-xs">
                 <div class="bg-slate-900/70 border border-slate-700/60 rounded-lg p-2">
                     <div class="text-slate-400 text-[11px]">Total</div>
@@ -169,6 +194,14 @@
                         </tr>
                     </tbody>
                 </table>
+            </div>
+        </div>
+
+        <!-- TAB 3: ANALYTICS (Placeholder for upcoming implementation) -->
+        <div id="tabAnalytics" class="hidden space-y-4">
+            <div class="bg-slate-900/60 border border-slate-700/70 rounded-xl p-8 text-center space-y-2">
+                <h2 class="text-base font-bold text-orange-400">Strategy Analytics</h2>
+                <p class="text-xs text-slate-400">Analytics workspace ready — we will wire charts and performance metrics here next.</p>
             </div>
         </div>
     </div>
@@ -237,33 +270,107 @@
             const container = document.getElementById('mainContainer');
             const tabAuth = document.getElementById('tabAuth');
             const tabAudit = document.getElementById('tabAudit');
+            const tabAnalytics = document.getElementById('tabAnalytics');
             const btnAuth = document.getElementById('tabBtnAuth');
             const btnAudit = document.getElementById('tabBtnAudit');
+            const btnAnalytics = document.getElementById('tabBtnAnalytics');
+
+            // Reset all tabs & buttons
+            [tabAuth, tabAudit, tabAnalytics].forEach(el => { if (el) el.classList.add('hidden'); });
+            [btnAuth, btnAudit, btnAnalytics].forEach(btn => {
+                if (btn) {
+                    btn.classList.remove('bg-orange-600', 'text-white');
+                    btn.classList.add('bg-slate-700', 'text-slate-300');
+                }
+            });
 
             if (tabName === 'audit') {
-                tabAuth.classList.add('hidden');
                 tabAudit.classList.remove('hidden');
                 container.classList.remove('max-w-xl');
                 container.classList.add('max-w-5xl');
-
                 btnAudit.classList.remove('bg-slate-700', 'text-slate-300');
                 btnAudit.classList.add('bg-orange-600', 'text-white');
-                btnAuth.classList.remove('bg-orange-600', 'text-white');
-                btnAuth.classList.add('bg-slate-700', 'text-slate-300');
 
+                fetchFyersPositions();
                 if (cachedAuditLogs.length === 0) {
                     fetchAuditLogs();
                 }
+            } else if (tabName === 'analytics') {
+                tabAnalytics.classList.remove('hidden');
+                container.classList.remove('max-w-xl');
+                container.classList.add('max-w-5xl');
+                btnAnalytics.classList.remove('bg-slate-700', 'text-slate-300');
+                btnAnalytics.classList.add('bg-orange-600', 'text-white');
             } else {
-                tabAudit.classList.add('hidden');
                 tabAuth.classList.remove('hidden');
                 container.classList.remove('max-w-5xl');
                 container.classList.add('max-w-xl');
-
                 btnAuth.classList.remove('bg-slate-700', 'text-slate-300');
                 btnAuth.classList.add('bg-orange-600', 'text-white');
-                btnAudit.classList.remove('bg-orange-600', 'text-white');
-                btnAudit.classList.add('bg-slate-700', 'text-slate-300');
+            }
+        }
+
+        function updatePnlBox(cardId, valueId, amount) {
+            const cardEl = document.getElementById(cardId);
+            const valEl = document.getElementById(valueId);
+            if (!cardEl || !valEl) return;
+
+            const num = Number(amount) || 0;
+            const formatted = (num < 0 ? '-₹' : '₹') + Math.abs(num).toLocaleString('en-IN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+            valEl.textContent = formatted;
+
+            cardEl.className = 'rounded-lg p-2.5 border transition ';
+            valEl.className = 'font-bold font-mono text-sm mt-0.5 ';
+            if (num > 0) {
+                cardEl.className += 'bg-emerald-950/40 border-emerald-700/50';
+                valEl.className += 'text-emerald-300';
+            } else if (num < 0) {
+                cardEl.className += 'bg-rose-950/40 border-rose-700/50';
+                valEl.className += 'text-rose-300';
+            } else {
+                cardEl.className += 'bg-slate-900/70 border-slate-700/60';
+                valEl.className += 'text-slate-100';
+            }
+        }
+
+        async function fetchFyersPositions() {
+            const noteEl = document.getElementById('pnlStatusNote');
+            const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+            if (noteEl) noteEl.textContent = 'Syncing FYERS positions...';
+
+            try {
+                let url = `${PROFILES_API_URL}?req_type=positions`;
+                if (passcode) {
+                    url += `&passcode=${encodeURIComponent(passcode)}`;
+                }
+
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                if (response.status === 401) {
+                    if (noteEl) noteEl.textContent = 'Unauthorized (401)';
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const data = await response.json();
+                updatePnlBox('cardRealizedPl', 'statRealizedPl', data.realized_pl);
+                updatePnlBox('cardUnrealizedPl', 'statUnrealizedPl', data.unrealized_pl);
+                updatePnlBox('cardTotalPl', 'statTotalPl', data.total_pl);
+
+                if (noteEl) {
+                    noteEl.textContent = data.message || 'Updated';
+                }
+            } catch (err) {
+                if (noteEl) noteEl.textContent = `P&L error: ${err.message}`;
             }
         }
 
@@ -271,6 +378,11 @@
             if (!isoDateStr || !isoDateStr.includes('-')) return '';
             const [yyyy, mm, dd] = isoDateStr.split('-');
             return `${dd}-${mm}-${yyyy}`;
+        }
+
+        function refreshAuditAndPositions() {
+            fetchFyersPositions();
+            fetchAuditLogs();
         }
 
         async function fetchAuditLogs() {
