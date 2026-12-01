@@ -279,15 +279,17 @@
                             <th class="px-3 py-2 text-left font-semibold text-slate-300">Time</th>
                             <th class="px-3 py-2 text-left font-semibold text-slate-300">Symbol</th>
                             <th class="px-3 py-2 text-left font-semibold text-slate-300">Side</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Final Status</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Audit Reason</th>
                             <th class="px-3 py-2 text-left font-semibold text-slate-300">Outcome</th>
                             <th class="px-3 py-2 text-right font-semibold text-emerald-300">Missed Opp</th>
                             <th class="px-3 py-2 text-right font-semibold text-blue-300">Cap Saved</th>
-                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Detail</th>
+                            <th class="px-3 py-2 text-left font-semibold text-slate-300">Eval Detail</th>
                         </tr>
                     </thead>
                     <tbody id="analyticsSignalsBody" class="divide-y divide-slate-800 bg-slate-900/40">
                         <tr>
-                            <td colspan="8" class="px-3 py-6 text-center text-slate-500">No counterfactual signals evaluated yet.</td>
+                            <td colspan="10" class="px-3 py-6 text-center text-slate-500">No counterfactual signals evaluated yet.</td>
                         </tr>
                     </tbody>
                 </table>
@@ -473,20 +475,28 @@
 
             const signals = cachedAnalyticsData.signals || [];
             if (signals.length === 0) {
-                sigBody.innerHTML = '<tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">No eligible queue entries found for the selected range.</td></tr>';
+                sigBody.innerHTML = '<tr><td colspan="10" class="px-3 py-6 text-center text-slate-500">No eligible queue entries found for the selected range.</td></tr>';
             } else {
-                sigBody.innerHTML = signals.map(s => `
+                sigBody.innerHTML = signals.map(s => {
+                    const st = String(s.final_status || 'UNKNOWN').toUpperCase();
+                    let badgeClass = 'bg-slate-700 text-slate-200';
+                    if (st === 'EXECUTED') badgeClass = 'bg-emerald-900/70 text-emerald-300 border border-emerald-700/50';
+                    else if (st === 'PARKED_QUEUE') badgeClass = 'bg-amber-900/70 text-amber-300 border border-amber-700/50';
+                    else if (st === 'REJECTED') badgeClass = 'bg-rose-900/70 text-rose-300 border border-rose-700/50';
+                    return `
                     <tr class="hover:bg-slate-800/50">
                         <td class="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(s.trade_date)}</td>
                         <td class="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(s.signal_time)}</td>
                         <td class="px-3 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml(s.symbol)}</td>
                         <td class="px-3 py-2 font-semibold ${s.order_type === 'LONG' ? 'text-emerald-400' : 'text-rose-400'} whitespace-nowrap">${escapeHtml(s.order_type)}</td>
+                        <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${badgeClass}">${escapeHtml(st)}</span></td>
+                        <td class="px-3 py-2 text-slate-300 max-w-[240px] whitespace-normal break-words">${escapeHtml(s.audit_reason || '-')}</td>
                         <td class="px-3 py-2 font-mono text-slate-200 whitespace-nowrap">${escapeHtml(s.outcome)}</td>
                         <td class="px-3 py-2 font-mono text-right text-emerald-300 whitespace-nowrap">${formatRupee(s.missed_opportunity)}</td>
                         <td class="px-3 py-2 font-mono text-right text-blue-300 whitespace-nowrap">${formatRupee(s.capital_saved)}</td>
-                        <td class="px-3 py-2 text-slate-300">${escapeHtml(s.reason || '')}</td>
+                        <td class="px-3 py-2 text-slate-400 whitespace-nowrap">${escapeHtml(s.reason || '')}</td>
                     </tr>
-                `).join('');
+                `}).join('');
             }
 
             const daily = cachedAnalyticsData.daily_breakdown || [];
