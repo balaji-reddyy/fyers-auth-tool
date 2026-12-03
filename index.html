@@ -1,3 +1,6 @@
+Export
+
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -121,7 +124,12 @@
                     <span class="font-semibold text-slate-300">FYERS Live P&L (balaji_reddy)</span>
                     <span id="pnlStatusNote" class="font-mono text-slate-400">Awaiting refresh...</span>
                 </div>
-                <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+                    <div id="cardNifty50" class="bg-slate-900/70 border border-slate-700/60 rounded-lg p-2.5 transition">
+                        <div class="text-slate-400 text-[11px]">NIFTY 50</div>
+                        <div id="statNiftyLtp" class="font-bold font-mono text-slate-100 text-sm mt-0.5">--</div>
+                        <div id="statNiftyChg" class="font-mono text-[11px] text-slate-400 mt-0.5">0.00 (0.00%)</div>
+                    </div>
                     <div id="cardTotalPl" class="bg-slate-900/70 border border-slate-700/60 rounded-lg p-2.5">
                         <div class="text-slate-400 text-[11px]">Total P&L</div>
                         <div id="statTotalPl" class="font-bold font-mono text-slate-100 text-sm mt-0.5">₹0.00</div>
@@ -696,6 +704,48 @@
             }
         }
 
+        function updateNiftyBox(nifty) {
+            const cardEl = document.getElementById('cardNifty50');
+            const ltpEl = document.getElementById('statNiftyLtp');
+            const chgEl = document.getElementById('statNiftyChg');
+            if (!cardEl || !ltpEl || !chgEl) return;
+
+            if (!nifty || nifty.status !== 'ok') {
+                cardEl.className = 'rounded-lg p-2.5 border transition bg-slate-900/70 border-slate-700/60';
+                ltpEl.className = 'font-bold font-mono text-sm mt-0.5 text-slate-100';
+                chgEl.className = 'font-mono text-[11px] mt-0.5 text-slate-400';
+                ltpEl.textContent = '--';
+                chgEl.textContent = 'Unavailable';
+                return;
+            }
+
+            const ltp = Number(nifty.ltp) || 0;
+            const ch = Number(nifty.ch) || 0;
+            const chp = Number(nifty.chp) || 0;
+            const sign = ch > 0 ? '+' : '';
+
+            ltpEl.textContent = ltp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            chgEl.textContent = `${sign}${ch.toFixed(2)} pts (${sign}${chp.toFixed(2)}%)`;
+
+            cardEl.className = 'rounded-lg p-2.5 border transition ';
+            ltpEl.className = 'font-bold font-mono text-sm mt-0.5 ';
+            chgEl.className = 'font-mono text-[11px] font-semibold mt-0.5 ';
+
+            if (ch > 0 || chp > 0) {
+                cardEl.className += 'bg-emerald-950/50 border-emerald-600/60';
+                ltpEl.className += 'text-emerald-300';
+                chgEl.className += 'text-emerald-400';
+            } else if (ch < 0 || chp < 0) {
+                cardEl.className += 'bg-rose-950/50 border-rose-600/60';
+                ltpEl.className += 'text-rose-300';
+                chgEl.className += 'text-rose-400';
+            } else {
+                cardEl.className += 'bg-slate-900/70 border-slate-700/60';
+                ltpEl.className += 'text-slate-100';
+                chgEl.className += 'text-slate-300';
+            }
+        }
+
         function updatePnlBox(cardId, valueId, amount) {
             const cardEl = document.getElementById(cardId);
             const valEl = document.getElementById(valueId);
@@ -748,6 +798,7 @@
                 }
 
                 const data = await response.json();
+                updateNiftyBox(data.nifty50);
                 updatePnlBox('cardRealizedPl', 'statRealizedPl', data.realized_pl);
                 updatePnlBox('cardUnrealizedPl', 'statUnrealizedPl', data.unrealized_pl);
                 updatePnlBox('cardTotalPl', 'statTotalPl', data.total_pl);
