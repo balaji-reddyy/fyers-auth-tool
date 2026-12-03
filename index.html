@@ -854,4 +854,351 @@
                 return;
             }
 
-            const fields
+            const fields = [
+                { key: 'signal_time', label: 'Signal Time' },
+                { key: 'symbol', label: 'Symbol' },
+                { key: 'strategy', label: 'Strategy' },
+                { key: 'order_type', label: 'Side' },
+                { key: 'final_status', label: 'Status' },
+                { key: 'rejection_stage', label: 'Stage' },
+                { key: 'reason', label: 'Reason' }
+            ];
+
+            tbody.innerHTML = fields.map(field => {
+                const cells = filtered.map(item => {
+                    if (field.key === 'signal_time') {
+                        return `<td class="px-3 py-2.5 font-mono text-slate-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.signal_time || '-')}</td>`;
+                    }
+                    if (field.key === 'symbol') {
+                        return `<td class="px-3 py-2.5 font-bold text-orange-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.symbol || '-')}</td>`;
+                    }
+                    if (field.key === 'strategy') {
+                        return `<td class="px-3 py-2.5 text-slate-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.strategy || '-')}</td>`;
+                    }
+                    if (field.key === 'order_type') {
+                        const side = String(item.order_type || '-').toUpperCase();
+                        const sideClass = side === 'LONG' ? 'text-emerald-400' : (side === 'SHORT' ? 'text-rose-400' : 'text-slate-300');
+                        return `<td class="px-3 py-2.5 font-semibold ${sideClass} border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(side)}</td>`;
+                    }
+                    if (field.key === 'final_status') {
+                        const st = String(item.final_status || 'UNKNOWN').toUpperCase();
+                        let badgeClass = 'bg-slate-700 text-slate-200';
+                        if (st === 'EXECUTED') badgeClass = 'bg-emerald-900/70 text-emerald-300 border border-emerald-700/50';
+                        else if (st === 'PARKED_QUEUE') badgeClass = 'bg-amber-900/70 text-amber-300 border border-amber-700/50';
+                        else if (st === 'REJECTED') badgeClass = 'bg-rose-900/70 text-rose-300 border border-rose-700/50';
+                        return `<td class="px-3 py-2.5 border-r border-slate-800/80 min-w-[210px] align-top"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${badgeClass}">${escapeHtml(st)}</span></td>`;
+                    }
+                    if (field.key === 'rejection_stage') {
+                        return `<td class="px-3 py-2.5 font-mono text-slate-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.rejection_stage || '-')}</td>`;
+                    }
+                    return `<td class="px-3 py-2.5 text-slate-300 border-r border-slate-800/80 min-w-[210px] max-w-[280px] whitespace-normal break-words align-top">${escapeHtml(item.reason || '-')}</td>`;
+                }).join('');
+
+                return `
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32 align-top whitespace-nowrap">${field.label}</th>
+                        ${cells}
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderVerticalEmptyState(message, isError = false) {
+            const labels = ['Signal Time', 'Symbol', 'Strategy', 'Side', 'Status', 'Stage', 'Reason'];
+            const textClass = isError ? 'text-red-400' : 'text-slate-400';
+            return labels.map((label, idx) => `
+                <tr>
+                    <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32 whitespace-nowrap">${label}</th>
+                    <td class="px-3 py-2.5 ${idx === 0 ? textClass : 'text-slate-600'}">${idx === 0 ? escapeHtml(message) : '-'}</td>
+                </tr>
+            `).join('');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        async function verifyAndLoadProfiles() {
+            const passcodeField = document.getElementById('passcodeInput');
+            const errDiv = document.getElementById('passcodeError');
+            if (!passcodeField) return;
+            const passcode = passcodeField.value.trim();
+            
+            if (!passcode) {
+                errDiv.textContent = "Passcode cannot be empty!";
+                errDiv.classList.remove('hidden');
+                return;
+            }
+
+            errDiv.classList.add('hidden');
+            logMessage("Authenticating with AWS backend...");
+
+            try {
+                const response = await fetch(`${PROFILES_API_URL}?passcode=${encodeURIComponent(passcode)}`, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                if (response.status === 401) {
+                    errDiv.textContent = "Unauthorized: Incorrect passcode!";
+                    errDiv.classList.remove('hidden');
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`Server status ${response.status}`);
+                }
+
+                const data = await response.json();
+                profiles = Array.isArray(data) ? data : (data.profiles || []);
+
+                sessionStorage.setItem('fyers_cached_profiles', JSON.stringify(profiles));
+                sessionStorage.setItem('fyers_session_passcode', passcode);
+                document.getElementById('passcodeModal').classList.add('hidden');
+                populateDropdown();
+                logMessage("Profiles loaded successfully from AWS DynamoDB.");
+
+            } catch (error) {
+                errDiv.textContent = `Connection error: ${error.message}`;
+                errDiv.classList.remove('hidden');
+                logMessage(`ERROR: ${error.message}`);
+            }
+        }
+
+        function populateDropdown() {
+            const select = document.getElementById('userSelect');
+            if (!select) return;
+            select.innerHTML = '<option value="">-- Choose User --</option>';
+            profiles.forEach((p, index) => {
+                const opt = document.createElement('option');
+                opt.value = index;
+                // Mask app_id in dropdown text display as well for maximum security
+                opt.textContent = (p.user_name || 'User') + ' (****)';
+                select.appendChild(opt);
+            });
+        }
+
+        function resetSession() {
+            sessionStorage.removeItem('fyers_cached_profiles');
+            sessionStorage.removeItem('fyers_session_passcode');
+            temporaryAuthToken = null;
+            location.reload();
+        }
+
+        function onUserChange() {
+            const select = document.getElementById('userSelect');
+            if (!select) return;
+            const idx = select.value;
+            
+            const clientLbl = document.getElementById('lblClientId');
+            const hashLbl = document.getElementById('lblHashId');
+            const redirectLbl = document.getElementById('lblRedirectUrl');
+
+            if (idx === "") {
+                if (clientLbl) clientLbl.textContent = "****";
+                if (hashLbl) hashLbl.textContent = "****";
+                if (redirectLbl) redirectLbl.textContent = "-";
+                return;
+            }
+            
+            const p = profiles[idx];
+            if (p) {
+                // Mock display values to prevent sensitive data exposure
+                if (clientLbl) clientLbl.textContent = "****";
+                if (hashLbl) hashLbl.textContent = "****";
+                if (redirectLbl) redirectLbl.textContent = p.redirect_url || '-';
+            }
+        }
+
+        function generateAuthUrl() {
+            const select = document.getElementById('userSelect');
+            if (!select || select.value === "") {
+                alert("Please select a user profile first!");
+                return;
+            }
+            const p = profiles[select.value];
+            if (!p) return;
+            
+            const urlString = `https://api-t1.fyers.in/api/v3/generate-authcode?client_id=${encodeURIComponent(p.app_id)}&redirect_uri=${encodeURIComponent(p.redirect_url)}&response_type=code&state=om_sai_ram&nonce=nonce`;
+            
+            logMessage(`Opening Fyers login window for ${p.user_name}...`);
+            window.open(urlString, '_blank');
+        }
+
+        async function validateAuthCode() {
+            const select = document.getElementById('userSelect');
+            if (!select || select.value === "") {
+                alert("Please select a user profile first!");
+                return;
+            }
+            const p = profiles[select.value];
+            const inputField = document.getElementById('redirectUrlInput');
+            if (!inputField) return;
+            const inputVal = inputField.value.trim();
+            
+            if (!inputVal) {
+                alert("Please paste the redirect URL or auth code first!");
+                return;
+            }
+
+            let authCode = inputVal;
+            if (inputVal.includes("auth_code=")) {
+                try {
+                    const urlObj = new URL(inputVal.includes("http") ? inputVal : "http://localhost?" + inputVal);
+                    authCode = urlObj.searchParams.get("auth_code") || inputVal;
+                } catch(err) {
+                    const match = inputVal.match(/auth_code=([^&]+)/);
+                    if (match) authCode = match[1];
+                }
+            }
+
+            logMessage("[Stage 1] Validating auth code with Fyers v3 API...");
+
+            const payload = {
+                grant_type: "authorization_code",
+                appIdHash: p.hash_id.trim(),
+                code: authCode.trim()
+            };
+
+            try {
+                const response = await fetch('https://api-t1.fyers.in/api/v3/validate-authcode', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+                
+                if (data.s === "ok" || data.access_token) {
+                    const accessToken = data.access_token.trim();
+                    temporaryAuthToken = accessToken;
+                    
+                    logMessage(`[Stage 1: Fyers Auth] 🟢 SUCCESS for ${p.user_name}`);
+                    logMessage(`   ↳ Generated Token: ${accessToken.substring(0, 10)}...${accessToken.substring(accessToken.length - 4)}`);
+
+                    const syncCheck = document.getElementById('syncCloudCheck');
+                    if (syncCheck && syncCheck.checked) {
+                        logMessage("[Timing] Waiting 4 seconds before cloud synchronization...");
+                        await delay(4000);
+                        await syncTokenToCloud(p, temporaryAuthToken);
+                    }
+                } else {
+                    logMessage(`[Stage 1: Fyers Auth] 🔴 FAILURE.
+Response: ${JSON.stringify(data, null, 2)}`);
+                }
+
+            } catch (error) {
+                logMessage(`[Stage 1: Fyers Auth] 🔴 ERROR: ${error.message}`);
+            }
+        }
+
+        async function syncTokenToCloud(p, accessToken) {
+            const syncUrl = p.token_sync_api_url;
+            if (!syncUrl) {
+                logMessage("[Stage 2] Cloud sync skipped: No token_sync_api_url defined.");
+                return;
+            }
+
+            logMessage("[Stage 2] Pushing token to Cloud Gateway (Opaque Request)...");
+            
+            const payload = {
+                userid: p.user_name,
+                authCode: accessToken
+            };
+
+            logMessage(`   ↳ Pushing Payload to Cloud Gateway for ${p.user_name}`);
+
+            try {
+                await fetch(syncUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': accessToken 
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                logMessage("[Stage 2: Cloud Push] 🟢 Completed.");
+                logMessage("[Timing] Waiting 5 seconds before executing Audit verification...");
+                await delay(5000);
+                
+                pendingAuditProfile = p;
+                document.getElementById('auditPasscodeInput').value = "";
+                document.getElementById('auditPasscodeError').classList.add('hidden');
+                document.getElementById('auditPasscodeModal').classList.remove('hidden');
+                document.getElementById('auditPasscodeInput').focus();
+
+            } catch (err) {
+                logMessage(`[Stage 2: Cloud Sync] 🔴 Warning: ${err.message}`);
+            }
+        }
+
+        function cancelAuditSync() {
+            document.getElementById('auditPasscodeModal').classList.add('hidden');
+            pendingAuditProfile = null;
+            logMessage("[Stage 3: Cloud Audit] Cancelled by user.");
+        }
+
+        async function confirmAuditSync() {
+            const passcodeField = document.getElementById('auditPasscodeInput');
+            const errDiv = document.getElementById('auditPasscodeError');
+            if (!passcodeField || !pendingAuditProfile) return;
+            const passcode = passcodeField.value.trim();
+
+            if (!passcode) {
+                errDiv.textContent = "Passcode cannot be empty!";
+                errDiv.classList.remove('hidden');
+                return;
+            }
+
+            errDiv.classList.add('hidden');
+            document.getElementById('auditPasscodeModal').classList.add('hidden');
+
+            const p = pendingAuditProfile;
+            const expectedToken = temporaryAuthToken;
+            const auditUrl = `${PROFILES_API_URL}?passcode=${encodeURIComponent(passcode)}&req_type=audit&user_name=${encodeURIComponent(p.user_name)}`;
+
+            logMessage("[Stage 3] Executing Audit Verification against DynamoDB...");
+
+            try {
+                const res = await fetch(auditUrl, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                if (!res.ok) throw new Error(`Audit server returned status ${res.status}`);
+
+                const auditData = await res.json();
+                const storedToken = auditData.stored_token ? auditData.stored_token.trim() : "";
+
+                if (storedToken === expectedToken) {
+                    logMessage(`[Stage 3: Cloud Audit] 🟢 SUCCESS! Token verified against DynamoDB.`);
+                    logMessage(`✨ [COMPLETE] Authentication & Cloud Sync successfully finished for ${p.user_name}!`);
+                    temporaryAuthToken = null; 
+                } else {
+                    logMessage(`[Stage 3: Cloud Audit] 🔴 MISMATCH! Stored token does not match generated token.`);
+                }
+            } catch (err) {
+                logMessage(`[Stage 3: Cloud Audit] 🔴 Error during verification: ${err.message}`);
+            } finally {
+                pendingAuditProfile = null;
+            }
+        }
+
+        function logMessage(text) {
+            const logBox = document.getElementById('outputLog');
+            if (!logBox) return;
+            const timestamp = new Date().toLocaleTimeString();
+            logBox.textContent += `[${timestamp}] ${text}
+`;
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+    </script>
+</body>
+</html>
