@@ -27,7 +27,7 @@
                 Login & Token Sync
             </button>
             <button id="tabBtnAudit" onclick="switchTab('audit')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
-                Live Audit Snapshot
+                Cockpit
             </button>
             <button id="tabBtnAnalytics" onclick="switchTab('analytics')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
                 Analytics
@@ -87,7 +87,7 @@
             </div>
         </div>
 
-        <!-- TAB 2: LIVE AUDIT SNAPSHOT (trade_audit_logs) -->
+        <!-- TAB 2: COCKPIT (trade_audit_logs) -->
         <div id="tabAudit" class="hidden space-y-4">
             <!-- Controls Bar -->
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
@@ -197,14 +197,14 @@
             </div>
         </div>
 
-        <!-- TAB 3: ANALYTICS (Counterfactual Missed Opportunity & Capital Saved) -->
+        <!-- TAB 3: ANALYTICS (Counterfactual Capital Saved & Missed Opportunity) -->
         <div id="tabAnalytics" class="hidden space-y-4">
             <!-- Dimension & Date Range Filter Bar -->
             <div class="grid grid-cols-1 sm:grid-cols-6 gap-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
                 <div class="sm:col-span-2">
                     <label class="block text-[11px] text-slate-400 mb-1">Dimension (request_type)</label>
                     <select id="analyticsRequestType" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-orange-300 focus:ring-2 focus:ring-orange-500 outline-none">
-                        <option value="queue_counterfactual" selected>queue_counterfactual (trade_audit_logs: Missed vs. Saved)</option>
+                        <option value="queue_counterfactual" selected>queue_counterfactual (trade_audit_logs: Saved vs. Missed)</option>
                     </select>
                 </div>
                 <div>
@@ -221,12 +221,12 @@
                 </div>
                 <div class="flex items-end">
                     <button onclick="fetchCounterfactualAnalytics()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
-                        Run Dimension
+                        Analyze
                     </button>
                 </div>
             </div>
 
-            <!-- Granularity Toggle & 3:30 PM IST Cutoff Status -->
+            <!-- Granularity Toggle, View Mode & 3:30 PM IST Cutoff Status -->
             <div class="flex flex-wrap justify-between items-center gap-2 bg-slate-900/40 px-3 py-2 rounded-lg border border-slate-700/50 text-xs">
                 <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-[11px] text-slate-400 mr-1">Granularity:</span>
@@ -242,21 +242,28 @@
                     <button disabled title="Coming soon" class="px-3 py-1 rounded text-xs font-semibold bg-slate-800/70 text-slate-500 border border-slate-700/50 cursor-not-allowed">
                         Monthly (Soon)
                     </button>
+                    <span class="text-[11px] text-slate-400 ml-2 mr-1">Display:</span>
+                    <button id="dispBtnTable" onclick="setAnalyticsDisplayMode('table')" class="px-2.5 py-1 rounded text-xs font-semibold bg-orange-600 text-white transition">
+                        Raw Values
+                    </button>
+                    <button id="dispBtnChart" onclick="setAnalyticsDisplayMode('chart')" class="px-2.5 py-1 rounded text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
+                        Column Chart
+                    </button>
                 </div>
                 <div id="analyticsCutoffBadge" class="font-mono text-[11px] text-slate-300">
                     Cutoff Rule: Today included only at/after 3:30 PM IST
                 </div>
             </div>
 
-            <!-- Cumulative Summary Cards -->
+            <!-- Summary Cards (Capital Saved before Missed Opportunity) -->
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
-                <div class="bg-emerald-950/40 border border-emerald-700/50 rounded-lg p-2.5">
-                    <div class="text-emerald-400 text-[11px]">Missed Opportunity</div>
-                    <div id="anaMissedOpp" class="font-bold font-mono text-emerald-300 text-sm mt-0.5">₹0.00</div>
-                </div>
                 <div class="bg-blue-950/40 border border-blue-700/50 rounded-lg p-2.5">
                     <div class="text-blue-400 text-[11px]">Capital Saved</div>
                     <div id="anaCapitalSaved" class="font-bold font-mono text-blue-300 text-sm mt-0.5">₹0.00</div>
+                </div>
+                <div class="bg-emerald-950/40 border border-emerald-700/50 rounded-lg p-2.5">
+                    <div class="text-emerald-400 text-[11px]">Missed Opportunity</div>
+                    <div id="anaMissedOpp" class="font-bold font-mono text-emerald-300 text-sm mt-0.5">₹0.00</div>
                 </div>
                 <div class="bg-slate-900/70 border border-slate-700/60 rounded-lg p-2.5">
                     <div class="text-slate-400 text-[11px]">Net Counterfactual</div>
@@ -268,9 +275,9 @@
                 </div>
             </div>
 
-            <div id="analyticsStatusMsg" class="text-xs font-mono text-slate-400">Select a date range and click Calculate Counterfactuals.</div>
+            <div id="analyticsStatusMsg" class="text-xs font-mono text-slate-400">Select a date range and click Analyze.</div>
 
-            <!-- View A: Cumulative Signals Table -->
+            <!-- View A: Cumulative Signals Table (Newest to Oldest) -->
             <div id="analyticsCumulativeView" class="overflow-x-auto border border-slate-700 rounded-lg max-h-[28rem] overflow-y-auto">
                 <table class="min-w-full divide-y divide-slate-800 text-xs">
                     <thead class="bg-slate-900 sticky top-0">
@@ -282,8 +289,8 @@
                             <th class="px-3 py-2 text-left font-semibold text-slate-300">Final Status</th>
                             <th class="px-3 py-2 text-left font-semibold text-slate-300">Audit Reason</th>
                             <th class="px-3 py-2 text-left font-semibold text-slate-300">Outcome</th>
-                            <th class="px-3 py-2 text-right font-semibold text-emerald-300">Missed Opp</th>
                             <th class="px-3 py-2 text-right font-semibold text-blue-300">Cap Saved</th>
+                            <th class="px-3 py-2 text-right font-semibold text-emerald-300">Missed Opp</th>
                             <th class="px-3 py-2 text-left font-semibold text-slate-300">Eval Detail</th>
                         </tr>
                     </thead>
@@ -295,15 +302,15 @@
                 </table>
             </div>
 
-            <!-- View B: Day-wise Breakdown Table -->
+            <!-- View B: Day-wise Breakdown Table (Descending / Recent to Oldest) -->
             <div id="analyticsDailyView" class="hidden overflow-x-auto border border-slate-700 rounded-lg max-h-[28rem] overflow-y-auto">
                 <table class="min-w-full divide-y divide-slate-800 text-xs">
                     <thead class="bg-slate-900 sticky top-0">
                         <tr>
                             <th class="px-3 py-2 text-left font-semibold text-slate-300">Trade Date</th>
                             <th class="px-3 py-2 text-right font-semibold text-slate-300">Signals</th>
-                            <th class="px-3 py-2 text-right font-semibold text-emerald-300">Missed Opportunity</th>
                             <th class="px-3 py-2 text-right font-semibold text-blue-300">Capital Saved</th>
+                            <th class="px-3 py-2 text-right font-semibold text-emerald-300">Missed Opportunity</th>
                             <th class="px-3 py-2 text-right font-semibold text-slate-300">Net P&L</th>
                         </tr>
                     </thead>
@@ -313,6 +320,20 @@
                         </tr>
                     </tbody>
                 </table>
+            </div>
+
+            <!-- View C: Column Graph View (Recent to Oldest, Capital Saved before Missed Opportunity) -->
+            <div id="analyticsChartView" class="hidden bg-slate-900/50 border border-slate-700 rounded-lg p-4 space-y-3">
+                <div class="flex flex-wrap justify-between items-center gap-2 text-xs">
+                    <span id="analyticsChartTitle" class="font-semibold text-orange-300">Day-wise Column Graph (Recent to Oldest)</span>
+                    <div class="flex items-center gap-4 text-[11px] font-mono">
+                        <span class="flex items-center gap-1.5 text-blue-300"><span class="inline-block w-2.5 h-2.5 bg-blue-500 rounded-sm"></span>Capital Saved</span>
+                        <span class="flex items-center gap-1.5 text-emerald-300"><span class="inline-block w-2.5 h-2.5 bg-emerald-500 rounded-sm"></span>Missed Opportunity</span>
+                    </div>
+                </div>
+                <div id="analyticsChartBars" class="overflow-x-auto pb-2">
+                    <div class="text-xs text-slate-500 text-center py-6">Click Analyze to render column chart.</div>
+                </div>
             </div>
         </div>
     </div>
@@ -378,7 +399,34 @@
         };
 
         let analyticsGranularity = 'cumulative';
+        let analyticsDisplayMode = 'table';
         let cachedAnalyticsData = null;
+
+        function parseDDMMYYYYToDate(ddmmyyyy) {
+            if (!ddmmyyyy) return new Date(0);
+            const parts = String(ddmmyyyy).trim().split('-');
+            if (parts.length !== 3) return new Date(0);
+            return new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+        }
+
+        function parseTimeToMinutes(timeStr) {
+            if (!timeStr) return 0;
+            const s = String(timeStr).trim().toLowerCase().replace(/\./g, '');
+            const match12 = s.match(/^(\d{1,2}):(\d{2})\s*(am|pm)$/);
+            if (match12) {
+                let hrs = parseInt(match12[1], 10);
+                const mins = parseInt(match12[2], 10);
+                const mer = match12[3];
+                if (mer === 'pm' && hrs !== 12) hrs += 12;
+                if (mer === 'am' && hrs === 12) hrs = 0;
+                return hrs * 60 + mins;
+            }
+            const match24 = s.match(/^(\d{1,2}):(\d{2})$/);
+            if (match24) {
+                return parseInt(match24[1], 10) * 60 + parseInt(match24[2], 10);
+            }
+            return 0;
+        }
 
         function initAnalyticsDates() {
             const startEl = document.getElementById('analyticsStartDate');
@@ -392,24 +440,51 @@
             if (endEl && !endEl.value) endEl.value = isoToday;
         }
 
+        function setAnalyticsDisplayMode(mode) {
+            analyticsDisplayMode = mode === 'chart' ? 'chart' : 'table';
+            const btnTable = document.getElementById('dispBtnTable');
+            const btnChart = document.getElementById('dispBtnChart');
+            if (analyticsDisplayMode === 'chart') {
+                btnChart.className = 'px-2.5 py-1 rounded text-xs font-semibold bg-orange-600 text-white transition';
+                btnTable.className = 'px-2.5 py-1 rounded text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition';
+            } else {
+                btnTable.className = 'px-2.5 py-1 rounded text-xs font-semibold bg-orange-600 text-white transition';
+                btnChart.className = 'px-2.5 py-1 rounded text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition';
+            }
+            updateAnalyticsVisibility();
+            renderAnalyticsViews();
+        }
+
+        function updateAnalyticsVisibility() {
+            const viewCum = document.getElementById('analyticsCumulativeView');
+            const viewDay = document.getElementById('analyticsDailyView');
+            const viewChart = document.getElementById('analyticsChartView');
+            viewCum.classList.add('hidden');
+            viewDay.classList.add('hidden');
+            viewChart.classList.add('hidden');
+
+            if (analyticsDisplayMode === 'chart') {
+                viewChart.classList.remove('hidden');
+            } else if (analyticsGranularity === 'daily') {
+                viewDay.classList.remove('hidden');
+            } else {
+                viewCum.classList.remove('hidden');
+            }
+        }
+
         function setAnalyticsGranularity(mode) {
             analyticsGranularity = mode === 'daily' ? 'daily' : 'cumulative';
             const btnCum = document.getElementById('granBtnCumulative');
             const btnDay = document.getElementById('granBtnDaily');
-            const viewCum = document.getElementById('analyticsCumulativeView');
-            const viewDay = document.getElementById('analyticsDailyView');
 
             if (analyticsGranularity === 'daily') {
                 btnDay.className = 'px-3 py-1 rounded text-xs font-semibold bg-orange-600 text-white transition';
                 btnCum.className = 'px-3 py-1 rounded text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition';
-                viewCum.classList.add('hidden');
-                viewDay.classList.remove('hidden');
             } else {
                 btnCum.className = 'px-3 py-1 rounded text-xs font-semibold bg-orange-600 text-white transition';
                 btnDay.className = 'px-3 py-1 rounded text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition';
-                viewDay.classList.add('hidden');
-                viewCum.classList.remove('hidden');
             }
+            updateAnalyticsVisibility();
             renderAnalyticsViews();
         }
 
@@ -456,8 +531,8 @@
                 }
 
                 const sum = cachedAnalyticsData.summary || {};
-                document.getElementById('anaMissedOpp').textContent = formatRupee(sum.missed_opportunity);
                 document.getElementById('anaCapitalSaved').textContent = formatRupee(sum.capital_saved);
+                document.getElementById('anaMissedOpp').textContent = formatRupee(sum.missed_opportunity);
                 document.getElementById('anaNetPnl').textContent = formatRupee(sum.net_pnl);
                 document.getElementById('anaSignalCount').textContent = sum.evaluated_signals || 0;
 
@@ -471,9 +546,17 @@
         function renderAnalyticsViews() {
             const sigBody = document.getElementById('analyticsSignalsBody');
             const dayBody = document.getElementById('analyticsDailyBody');
+            const chartBars = document.getElementById('analyticsChartBars');
+            const chartTitle = document.getElementById('analyticsChartTitle');
             if (!cachedAnalyticsData) return;
 
-            const signals = cachedAnalyticsData.signals || [];
+            // Sort signals newest-to-oldest (descending by date, then descending by time)
+            const signals = [...(cachedAnalyticsData.signals || [])].sort((a, b) => {
+                const diffD = parseDDMMYYYYToDate(b.trade_date) - parseDDMMYYYYToDate(a.trade_date);
+                if (diffD !== 0) return diffD;
+                return parseTimeToMinutes(b.signal_time) - parseTimeToMinutes(a.signal_time);
+            });
+
             if (signals.length === 0) {
                 sigBody.innerHTML = '<tr><td colspan="10" class="px-3 py-6 text-center text-slate-500">No eligible queue entries found for the selected range.</td></tr>';
             } else {
@@ -492,14 +575,18 @@
                         <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${badgeClass}">${escapeHtml(st)}</span></td>
                         <td class="px-3 py-2 text-slate-300 max-w-[240px] whitespace-normal break-words">${escapeHtml(s.audit_reason || '-')}</td>
                         <td class="px-3 py-2 font-mono text-slate-200 whitespace-nowrap">${escapeHtml(s.outcome)}</td>
-                        <td class="px-3 py-2 font-mono text-right text-emerald-300 whitespace-nowrap">${formatRupee(s.missed_opportunity)}</td>
                         <td class="px-3 py-2 font-mono text-right text-blue-300 whitespace-nowrap">${formatRupee(s.capital_saved)}</td>
+                        <td class="px-3 py-2 font-mono text-right text-emerald-300 whitespace-nowrap">${formatRupee(s.missed_opportunity)}</td>
                         <td class="px-3 py-2 text-slate-400 whitespace-nowrap">${escapeHtml(s.reason || '')}</td>
                     </tr>
                 `}).join('');
             }
 
-            const daily = cachedAnalyticsData.daily_breakdown || [];
+            // Sort daily rows descending (recent to oldest)
+            const daily = [...(cachedAnalyticsData.daily_breakdown || [])].sort((a, b) => {
+                return parseDDMMYYYYToDate(b.trade_date) - parseDDMMYYYYToDate(a.trade_date);
+            });
+
             if (daily.length === 0) {
                 dayBody.innerHTML = '<tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">No day-wise rows for selected range.</td></tr>';
             } else {
@@ -507,12 +594,64 @@
                     <tr class="hover:bg-slate-800/50">
                         <td class="px-3 py-2 font-mono text-orange-300 font-semibold whitespace-nowrap">${escapeHtml(d.trade_date)}</td>
                         <td class="px-3 py-2 font-mono text-right text-slate-200">${d.signal_count}</td>
-                        <td class="px-3 py-2 font-mono text-right text-emerald-300">${formatRupee(d.missed_opportunity)}</td>
                         <td class="px-3 py-2 font-mono text-right text-blue-300">${formatRupee(d.capital_saved)}</td>
+                        <td class="px-3 py-2 font-mono text-right text-emerald-300">${formatRupee(d.missed_opportunity)}</td>
                         <td class="px-3 py-2 font-mono text-right font-semibold ${(d.net_pnl || 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${formatRupee(d.net_pnl)}</td>
                     </tr>
                 `).join('');
             }
+
+            // Build column chart (recent to oldest) for daily or cumulative series
+            let series = [];
+            if (analyticsGranularity === 'cumulative') {
+                const ascDaily = [...(cachedAnalyticsData.daily_breakdown || [])].sort((a, b) => {
+                    return parseDDMMYYYYToDate(a.trade_date) - parseDDMMYYYYToDate(b.trade_date);
+                });
+                let runSaved = 0, runMissed = 0;
+                const built = ascDaily.map(d => {
+                    runSaved = Number((runSaved + (Number(d.capital_saved) || 0)).toFixed(2));
+                    runMissed = Number((runMissed + (Number(d.missed_opportunity) || 0)).toFixed(2));
+                    return { label: d.trade_date, saved: runSaved, missed: runMissed };
+                });
+                series = built.reverse();
+                if (chartTitle) chartTitle.textContent = 'Cumulative Column Graph (Recent to Oldest)';
+            } else {
+                series = daily.map(d => ({
+                    label: d.trade_date,
+                    saved: Number(d.capital_saved) || 0,
+                    missed: Number(d.missed_opportunity) || 0
+                }));
+                if (chartTitle) chartTitle.textContent = 'Day-wise Column Graph (Recent to Oldest)';
+            }
+
+            if (!chartBars) return;
+            if (series.length === 0) {
+                chartBars.innerHTML = '<div class="text-xs text-slate-500 text-center py-6">No data points available for column graph.</div>';
+                return;
+            }
+
+            const maxVal = Math.max(1, ...series.map(pt => Math.max(pt.saved, pt.missed)));
+            const maxBarPx = 140;
+
+            chartBars.innerHTML = `<div class="flex items-end gap-4 min-w-max pt-4 px-1">` + series.map(pt => {
+                const savedPx = Math.max(2, Math.round((pt.saved / maxVal) * maxBarPx));
+                const missedPx = Math.max(2, Math.round((pt.missed / maxVal) * maxBarPx));
+                return `
+                    <div class="flex flex-col items-center gap-1.5 min-w-[84px]">
+                        <div class="flex items-end gap-1.5 h-[148px] border-b border-slate-700 px-1">
+                            <div class="flex flex-col items-center justify-end h-full">
+                                <span class="text-[10px] font-mono text-blue-300 mb-1">${Math.round(pt.saved)}</span>
+                                <div style="height:${savedPx}px" class="w-4 bg-blue-500 rounded-t transition-all"></div>
+                            </div>
+                            <div class="flex flex-col items-center justify-end h-full">
+                                <span class="text-[10px] font-mono text-emerald-300 mb-1">${Math.round(pt.missed)}</span>
+                                <div style="height:${missedPx}px" class="w-4 bg-emerald-500 rounded-t transition-all"></div>
+                            </div>
+                        </div>
+                        <span class="text-[11px] font-mono text-slate-300">${escapeHtml(pt.label)}</span>
+                    </div>
+                `;
+            }).join('') + `</div>`;
         }
 
         function switchTab(tabName) {
@@ -715,351 +854,4 @@
                 return;
             }
 
-            const fields = [
-                { key: 'signal_time', label: 'Signal Time' },
-                { key: 'symbol', label: 'Symbol' },
-                { key: 'strategy', label: 'Strategy' },
-                { key: 'order_type', label: 'Side' },
-                { key: 'final_status', label: 'Status' },
-                { key: 'rejection_stage', label: 'Stage' },
-                { key: 'reason', label: 'Reason' }
-            ];
-
-            tbody.innerHTML = fields.map(field => {
-                const cells = filtered.map(item => {
-                    if (field.key === 'signal_time') {
-                        return `<td class="px-3 py-2.5 font-mono text-slate-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.signal_time || '-')}</td>`;
-                    }
-                    if (field.key === 'symbol') {
-                        return `<td class="px-3 py-2.5 font-bold text-orange-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.symbol || '-')}</td>`;
-                    }
-                    if (field.key === 'strategy') {
-                        return `<td class="px-3 py-2.5 text-slate-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.strategy || '-')}</td>`;
-                    }
-                    if (field.key === 'order_type') {
-                        const side = String(item.order_type || '-').toUpperCase();
-                        const sideClass = side === 'LONG' ? 'text-emerald-400' : (side === 'SHORT' ? 'text-rose-400' : 'text-slate-300');
-                        return `<td class="px-3 py-2.5 font-semibold ${sideClass} border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(side)}</td>`;
-                    }
-                    if (field.key === 'final_status') {
-                        const st = String(item.final_status || 'UNKNOWN').toUpperCase();
-                        let badgeClass = 'bg-slate-700 text-slate-200';
-                        if (st === 'EXECUTED') badgeClass = 'bg-emerald-900/70 text-emerald-300 border border-emerald-700/50';
-                        else if (st === 'PARKED_QUEUE') badgeClass = 'bg-amber-900/70 text-amber-300 border border-amber-700/50';
-                        else if (st === 'REJECTED') badgeClass = 'bg-rose-900/70 text-rose-300 border border-rose-700/50';
-                        return `<td class="px-3 py-2.5 border-r border-slate-800/80 min-w-[210px] align-top"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${badgeClass}">${escapeHtml(st)}</span></td>`;
-                    }
-                    if (field.key === 'rejection_stage') {
-                        return `<td class="px-3 py-2.5 font-mono text-slate-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.rejection_stage || '-')}</td>`;
-                    }
-                    return `<td class="px-3 py-2.5 text-slate-300 border-r border-slate-800/80 min-w-[210px] max-w-[280px] whitespace-normal break-words align-top">${escapeHtml(item.reason || '-')}</td>`;
-                }).join('');
-
-                return `
-                    <tr class="hover:bg-slate-800/40 transition">
-                        <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32 align-top whitespace-nowrap">${field.label}</th>
-                        ${cells}
-                    </tr>
-                `;
-            }).join('');
-        }
-
-        function renderVerticalEmptyState(message, isError = false) {
-            const labels = ['Signal Time', 'Symbol', 'Strategy', 'Side', 'Status', 'Stage', 'Reason'];
-            const textClass = isError ? 'text-red-400' : 'text-slate-400';
-            return labels.map((label, idx) => `
-                <tr>
-                    <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32 whitespace-nowrap">${label}</th>
-                    <td class="px-3 py-2.5 ${idx === 0 ? textClass : 'text-slate-600'}">${idx === 0 ? escapeHtml(message) : '-'}</td>
-                </tr>
-            `).join('');
-        }
-
-        function escapeHtml(str) {
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#039;');
-        }
-
-        async function verifyAndLoadProfiles() {
-            const passcodeField = document.getElementById('passcodeInput');
-            const errDiv = document.getElementById('passcodeError');
-            if (!passcodeField) return;
-            const passcode = passcodeField.value.trim();
-            
-            if (!passcode) {
-                errDiv.textContent = "Passcode cannot be empty!";
-                errDiv.classList.remove('hidden');
-                return;
-            }
-
-            errDiv.classList.add('hidden');
-            logMessage("Authenticating with AWS backend...");
-
-            try {
-                const response = await fetch(`${PROFILES_API_URL}?passcode=${encodeURIComponent(passcode)}`, {
-                    method: 'GET',
-                    headers: { 'Accept': 'application/json' }
-                });
-
-                if (response.status === 401) {
-                    errDiv.textContent = "Unauthorized: Incorrect passcode!";
-                    errDiv.classList.remove('hidden');
-                    return;
-                }
-
-                if (!response.ok) {
-                    throw new Error(`Server status ${response.status}`);
-                }
-
-                const data = await response.json();
-                profiles = Array.isArray(data) ? data : (data.profiles || []);
-
-                sessionStorage.setItem('fyers_cached_profiles', JSON.stringify(profiles));
-                sessionStorage.setItem('fyers_session_passcode', passcode);
-                document.getElementById('passcodeModal').classList.add('hidden');
-                populateDropdown();
-                logMessage("Profiles loaded successfully from AWS DynamoDB.");
-
-            } catch (error) {
-                errDiv.textContent = `Connection error: ${error.message}`;
-                errDiv.classList.remove('hidden');
-                logMessage(`ERROR: ${error.message}`);
-            }
-        }
-
-        function populateDropdown() {
-            const select = document.getElementById('userSelect');
-            if (!select) return;
-            select.innerHTML = '<option value="">-- Choose User --</option>';
-            profiles.forEach((p, index) => {
-                const opt = document.createElement('option');
-                opt.value = index;
-                // Mask app_id in dropdown text display as well for maximum security
-                opt.textContent = (p.user_name || 'User') + ' (****)';
-                select.appendChild(opt);
-            });
-        }
-
-        function resetSession() {
-            sessionStorage.removeItem('fyers_cached_profiles');
-            sessionStorage.removeItem('fyers_session_passcode');
-            temporaryAuthToken = null;
-            location.reload();
-        }
-
-        function onUserChange() {
-            const select = document.getElementById('userSelect');
-            if (!select) return;
-            const idx = select.value;
-            
-            const clientLbl = document.getElementById('lblClientId');
-            const hashLbl = document.getElementById('lblHashId');
-            const redirectLbl = document.getElementById('lblRedirectUrl');
-
-            if (idx === "") {
-                if (clientLbl) clientLbl.textContent = "****";
-                if (hashLbl) hashLbl.textContent = "****";
-                if (redirectLbl) redirectLbl.textContent = "-";
-                return;
-            }
-            
-            const p = profiles[idx];
-            if (p) {
-                // Mock display values to prevent sensitive data exposure
-                if (clientLbl) clientLbl.textContent = "****";
-                if (hashLbl) hashLbl.textContent = "****";
-                if (redirectLbl) redirectLbl.textContent = p.redirect_url || '-';
-            }
-        }
-
-        function generateAuthUrl() {
-            const select = document.getElementById('userSelect');
-            if (!select || select.value === "") {
-                alert("Please select a user profile first!");
-                return;
-            }
-            const p = profiles[select.value];
-            if (!p) return;
-            
-            const urlString = `https://api-t1.fyers.in/api/v3/generate-authcode?client_id=${encodeURIComponent(p.app_id)}&redirect_uri=${encodeURIComponent(p.redirect_url)}&response_type=code&state=om_sai_ram&nonce=nonce`;
-            
-            logMessage(`Opening Fyers login window for ${p.user_name}...`);
-            window.open(urlString, '_blank');
-        }
-
-        async function validateAuthCode() {
-            const select = document.getElementById('userSelect');
-            if (!select || select.value === "") {
-                alert("Please select a user profile first!");
-                return;
-            }
-            const p = profiles[select.value];
-            const inputField = document.getElementById('redirectUrlInput');
-            if (!inputField) return;
-            const inputVal = inputField.value.trim();
-            
-            if (!inputVal) {
-                alert("Please paste the redirect URL or auth code first!");
-                return;
-            }
-
-            let authCode = inputVal;
-            if (inputVal.includes("auth_code=")) {
-                try {
-                    const urlObj = new URL(inputVal.includes("http") ? inputVal : "http://localhost?" + inputVal);
-                    authCode = urlObj.searchParams.get("auth_code") || inputVal;
-                } catch(err) {
-                    const match = inputVal.match(/auth_code=([^&]+)/);
-                    if (match) authCode = match[1];
-                }
-            }
-
-            logMessage("[Stage 1] Validating auth code with Fyers v3 API...");
-
-            const payload = {
-                grant_type: "authorization_code",
-                appIdHash: p.hash_id.trim(),
-                code: authCode.trim()
-            };
-
-            try {
-                const response = await fetch('https://api-t1.fyers.in/api/v3/validate-authcode', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-
-                const data = await response.json();
-                
-                if (data.s === "ok" || data.access_token) {
-                    const accessToken = data.access_token.trim();
-                    temporaryAuthToken = accessToken;
-                    
-                    logMessage(`[Stage 1: Fyers Auth] 🟢 SUCCESS for ${p.user_name}`);
-                    logMessage(`   ↳ Generated Token: ${accessToken.substring(0, 10)}...${accessToken.substring(accessToken.length - 4)}`);
-
-                    const syncCheck = document.getElementById('syncCloudCheck');
-                    if (syncCheck && syncCheck.checked) {
-                        logMessage("[Timing] Waiting 4 seconds before cloud synchronization...");
-                        await delay(4000);
-                        await syncTokenToCloud(p, temporaryAuthToken);
-                    }
-                } else {
-                    logMessage(`[Stage 1: Fyers Auth] 🔴 FAILURE.
-Response: ${JSON.stringify(data, null, 2)}`);
-                }
-
-            } catch (error) {
-                logMessage(`[Stage 1: Fyers Auth] 🔴 ERROR: ${error.message}`);
-            }
-        }
-
-        async function syncTokenToCloud(p, accessToken) {
-            const syncUrl = p.token_sync_api_url;
-            if (!syncUrl) {
-                logMessage("[Stage 2] Cloud sync skipped: No token_sync_api_url defined.");
-                return;
-            }
-
-            logMessage("[Stage 2] Pushing token to Cloud Gateway (Opaque Request)...");
-            
-            const payload = {
-                userid: p.user_name,
-                authCode: accessToken
-            };
-
-            logMessage(`   ↳ Pushing Payload to Cloud Gateway for ${p.user_name}`);
-
-            try {
-                await fetch(syncUrl, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 
-                        'Content-Type': 'application/json',
-                        'Authorization': accessToken 
-                    },
-                    body: JSON.stringify(payload)
-                });
-
-                logMessage("[Stage 2: Cloud Push] 🟢 Completed.");
-                logMessage("[Timing] Waiting 5 seconds before executing Audit verification...");
-                await delay(5000);
-                
-                pendingAuditProfile = p;
-                document.getElementById('auditPasscodeInput').value = "";
-                document.getElementById('auditPasscodeError').classList.add('hidden');
-                document.getElementById('auditPasscodeModal').classList.remove('hidden');
-                document.getElementById('auditPasscodeInput').focus();
-
-            } catch (err) {
-                logMessage(`[Stage 2: Cloud Sync] 🔴 Warning: ${err.message}`);
-            }
-        }
-
-        function cancelAuditSync() {
-            document.getElementById('auditPasscodeModal').classList.add('hidden');
-            pendingAuditProfile = null;
-            logMessage("[Stage 3: Cloud Audit] Cancelled by user.");
-        }
-
-        async function confirmAuditSync() {
-            const passcodeField = document.getElementById('auditPasscodeInput');
-            const errDiv = document.getElementById('auditPasscodeError');
-            if (!passcodeField || !pendingAuditProfile) return;
-            const passcode = passcodeField.value.trim();
-
-            if (!passcode) {
-                errDiv.textContent = "Passcode cannot be empty!";
-                errDiv.classList.remove('hidden');
-                return;
-            }
-
-            errDiv.classList.add('hidden');
-            document.getElementById('auditPasscodeModal').classList.add('hidden');
-
-            const p = pendingAuditProfile;
-            const expectedToken = temporaryAuthToken;
-            const auditUrl = `${PROFILES_API_URL}?passcode=${encodeURIComponent(passcode)}&req_type=audit&user_name=${encodeURIComponent(p.user_name)}`;
-
-            logMessage("[Stage 3] Executing Audit Verification against DynamoDB...");
-
-            try {
-                const res = await fetch(auditUrl, {
-                    method: 'GET',
-                    headers: { 'Accept': 'application/json' }
-                });
-
-                if (!res.ok) throw new Error(`Audit server returned status ${res.status}`);
-
-                const auditData = await res.json();
-                const storedToken = auditData.stored_token ? auditData.stored_token.trim() : "";
-
-                if (storedToken === expectedToken) {
-                    logMessage(`[Stage 3: Cloud Audit] 🟢 SUCCESS! Token verified against DynamoDB.`);
-                    logMessage(`✨ [COMPLETE] Authentication & Cloud Sync successfully finished for ${p.user_name}!`);
-                    temporaryAuthToken = null; 
-                } else {
-                    logMessage(`[Stage 3: Cloud Audit] 🔴 MISMATCH! Stored token does not match generated token.`);
-                }
-            } catch (err) {
-                logMessage(`[Stage 3: Cloud Audit] 🔴 Error during verification: ${err.message}`);
-            } finally {
-                pendingAuditProfile = null;
-            }
-        }
-
-        function logMessage(text) {
-            const logBox = document.getElementById('outputLog');
-            if (!logBox) return;
-            const timestamp = new Date().toLocaleTimeString();
-            logBox.textContent += `[${timestamp}] ${text}
-`;
-            logBox.scrollTop = logBox.scrollHeight;
-        }
-    </script>
-</body>
-</html>
+            const fields
