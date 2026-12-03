@@ -87,7 +87,7 @@
             </div>
         </div>
 
-        <!-- TAB 2: COCKPIT (trade_audit_logs) -->
+        <!-- TAB 2: LIVE AUDIT SNAPSHOT (trade_audit_logs) -->
         <div id="tabAudit" class="hidden space-y-4">
             <!-- Controls Bar -->
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
@@ -197,14 +197,14 @@
             </div>
         </div>
 
-        <!-- TAB 3: ANALYTICS (Counterfactual Capital Saved & Missed Opportunity) -->
+        <!-- TAB 3: ANALYTICS (Counterfactual Missed Opportunity & Capital Saved) -->
         <div id="tabAnalytics" class="hidden space-y-4">
             <!-- Dimension & Date Range Filter Bar -->
             <div class="grid grid-cols-1 sm:grid-cols-6 gap-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
                 <div class="sm:col-span-2">
                     <label class="block text-[11px] text-slate-400 mb-1">Dimension (request_type)</label>
                     <select id="analyticsRequestType" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-orange-300 focus:ring-2 focus:ring-orange-500 outline-none">
-                        <option value="queue_counterfactual" selected>queue_counterfactual (trade_audit_logs: Saved vs. Missed)</option>
+                        <option value="queue_counterfactual" selected>queue_counterfactual (trade_audit_logs: Missed vs. Saved)</option>
                     </select>
                 </div>
                 <div>
@@ -275,7 +275,7 @@
                 </div>
             </div>
 
-            <div id="analyticsStatusMsg" class="text-xs font-mono text-slate-400">Select a date range and click Analyze.</div>
+            <div id="analyticsStatusMsg" class="text-xs font-mono text-slate-400">Select a date range and click Calculate Counterfactuals.</div>
 
             <!-- View A: Cumulative Signals Table (Newest to Oldest) -->
             <div id="analyticsCumulativeView" class="overflow-x-auto border border-slate-700 rounded-lg max-h-[28rem] overflow-y-auto">
@@ -322,10 +322,10 @@
                 </table>
             </div>
 
-            <!-- View C: Column Graph View (Recent to Oldest, Capital Saved before Missed Opportunity) -->
+            <!-- View C: Column Graph View (Oldest to Recent, Capital Saved before Missed Opportunity) -->
             <div id="analyticsChartView" class="hidden bg-slate-900/50 border border-slate-700 rounded-lg p-4 space-y-3">
                 <div class="flex flex-wrap justify-between items-center gap-2 text-xs">
-                    <span id="analyticsChartTitle" class="font-semibold text-orange-300">Day-wise Column Graph (Recent to Oldest)</span>
+                    <span id="analyticsChartTitle" class="font-semibold text-orange-300">Day-wise Column Graph (Oldest to Recent)</span>
                     <div class="flex items-center gap-4 text-[11px] font-mono">
                         <span class="flex items-center gap-1.5 text-blue-300"><span class="inline-block w-2.5 h-2.5 bg-blue-500 rounded-sm"></span>Capital Saved</span>
                         <span class="flex items-center gap-1.5 text-emerald-300"><span class="inline-block w-2.5 h-2.5 bg-emerald-500 rounded-sm"></span>Missed Opportunity</span>
@@ -537,6 +537,7 @@
                 document.getElementById('anaSignalCount').textContent = sum.evaluated_signals || 0;
 
                 statusMsg.textContent = `Evaluated ${sum.evaluated_signals || 0} eligible signal(s) (${startDate} to ${endDate}) using SL=${cachedAnalyticsData.strategy_config?.sl_slice}%, Target=${cachedAnalyticsData.strategy_config?.target_percentage}%, Risk=₹${cachedAnalyticsData.strategy_config?.risk_amount}.`;
+                updateAnalyticsVisibility();
                 renderAnalyticsViews();
             } catch (err) {
                 statusMsg.textContent = `Analytics error: ${err.message}`;
@@ -550,7 +551,6 @@
             const chartTitle = document.getElementById('analyticsChartTitle');
             if (!cachedAnalyticsData) return;
 
-            // Sort signals newest-to-oldest (descending by date, then descending by time)
             const signals = [...(cachedAnalyticsData.signals || [])].sort((a, b) => {
                 const diffD = parseDDMMYYYYToDate(b.trade_date) - parseDDMMYYYYToDate(a.trade_date);
                 if (diffD !== 0) return diffD;
@@ -582,7 +582,6 @@
                 `}).join('');
             }
 
-            // Sort daily rows descending (recent to oldest)
             const daily = [...(cachedAnalyticsData.daily_breakdown || [])].sort((a, b) => {
                 return parseDDMMYYYYToDate(b.trade_date) - parseDDMMYYYYToDate(a.trade_date);
             });
@@ -601,27 +600,25 @@
                 `).join('');
             }
 
-            // Build column chart (recent to oldest) for daily or cumulative series
+            const ascDaily = [...(cachedAnalyticsData.daily_breakdown || [])].sort((a, b) => {
+                return parseDDMMYYYYToDate(a.trade_date) - parseDDMMYYYYToDate(b.trade_date);
+            });
             let series = [];
             if (analyticsGranularity === 'cumulative') {
-                const ascDaily = [...(cachedAnalyticsData.daily_breakdown || [])].sort((a, b) => {
-                    return parseDDMMYYYYToDate(a.trade_date) - parseDDMMYYYYToDate(b.trade_date);
-                });
                 let runSaved = 0, runMissed = 0;
-                const built = ascDaily.map(d => {
+                series = ascDaily.map(d => {
                     runSaved = Number((runSaved + (Number(d.capital_saved) || 0)).toFixed(2));
                     runMissed = Number((runMissed + (Number(d.missed_opportunity) || 0)).toFixed(2));
                     return { label: d.trade_date, saved: runSaved, missed: runMissed };
                 });
-                series = built.reverse();
-                if (chartTitle) chartTitle.textContent = 'Cumulative Column Graph (Recent to Oldest)';
+                if (chartTitle) chartTitle.textContent = 'Cumulative Column Graph (Oldest to Recent)';
             } else {
-                series = daily.map(d => ({
+                series = ascDaily.map(d => ({
                     label: d.trade_date,
                     saved: Number(d.capital_saved) || 0,
                     missed: Number(d.missed_opportunity) || 0
                 }));
-                if (chartTitle) chartTitle.textContent = 'Day-wise Column Graph (Recent to Oldest)';
+                if (chartTitle) chartTitle.textContent = 'Day-wise Column Graph (Oldest to Recent)';
             }
 
             if (!chartBars) return;
