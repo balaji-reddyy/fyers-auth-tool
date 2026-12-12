@@ -225,10 +225,15 @@
                     <input type="text" id="analyticsStrategy" value="stabit" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
                 </div>
                 <div class="flex items-end">
-                    <button onclick="fetchCounterfactualAnalytics()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                    <button id="btnAnalyzeAnalytics" onclick="fetchCounterfactualAnalytics()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
                         Analyze
                     </button>
                 </div>
+            </div>
+
+            <!-- Indeterminate Progress Bar (Active while Analyze request is in progress) -->
+            <div id="analyticsProgressBar" class="hidden w-full h-1.5 bg-slate-900 border border-slate-700/70 rounded-full overflow-hidden">
+                <div class="h-full w-1/3 bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 rounded-full animate-pulse"></div>
             </div>
 
             <!-- Granularity Toggle, View Mode & 3:30 PM IST Cutoff Status -->
@@ -507,6 +512,8 @@
             const endIso = document.getElementById('analyticsEndDate').value;
             const strategy = (document.getElementById('analyticsStrategy').value || 'stabit').trim();
             const statusMsg = document.getElementById('analyticsStatusMsg');
+            const progressBar = document.getElementById('analyticsProgressBar');
+            const analyzeBtn = document.getElementById('btnAnalyzeAnalytics');
 
             const startDate = formatDateToDDMMYYYY(startIso);
             const endDate = formatDateToDDMMYYYY(endIso);
@@ -516,6 +523,8 @@
             }
 
             const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+            if (progressBar) progressBar.classList.remove('hidden');
+            if (analyzeBtn) analyzeBtn.disabled = true;
             statusMsg.textContent = `Evaluating counterfactuals from ${startDate} to ${endDate}...`;
 
             try {
@@ -541,11 +550,15 @@
                 document.getElementById('anaNetPnl').textContent = formatRupee(sum.net_pnl);
                 document.getElementById('anaSignalCount').textContent = sum.evaluated_signals || 0;
 
-                statusMsg.textContent = `Evaluated ${sum.evaluated_signals || 0} eligible signal(s) (${startDate} to ${endDate}) using SL=${cachedAnalyticsData.strategy_config?.sl_slice}%, Target=${cachedAnalyticsData.strategy_config?.target_percentage}%, Risk=₹${cachedAnalyticsData.strategy_config?.risk_amount}.`;
+                const capLabel = cachedAnalyticsData.strategy_config?.max_paper_trade_entries ? `, MaxCap=${cachedAnalyticsData.strategy_config.max_paper_trade_entries}/day` : '';
+                statusMsg.textContent = `Counted ${sum.evaluated_signals || 0} of ${sum.total_unique_signals ?? (cachedAnalyticsData.signals || []).length} unique signal(s) (${startDate} to ${endDate}) using SL=${cachedAnalyticsData.strategy_config?.sl_slice}%, Target=${cachedAnalyticsData.strategy_config?.target_percentage}%, Risk=₹${cachedAnalyticsData.strategy_config?.risk_amount}${capLabel}.`;
                 updateAnalyticsVisibility();
                 renderAnalyticsViews();
             } catch (err) {
                 statusMsg.textContent = `Analytics error: ${err.message}`;
+            } finally {
+                if (progressBar) progressBar.classList.add('hidden');
+                if (analyzeBtn) analyzeBtn.disabled = false;
             }
         }
 
@@ -571,18 +584,33 @@
                     if (st === 'EXECUTED') badgeClass = 'bg-emerald-900/70 text-emerald-300 border border-emerald-700/50';
                     else if (st === 'PARKED_QUEUE') badgeClass = 'bg-amber-900/70 text-amber-300 border border-amber-700/50';
                     else if (st === 'REJECTED') badgeClass = 'bg-rose-900/70 text-rose-300 border border-rose-700/50';
+
+                    const outStr = String(s.outcome || '').toUpperCase();
+                    let outBadgeClass = 'text-slate-200 bg-slate-800/80 border border-slate-700/60';
+                    if (outStr.startsWith('SL_HIT')) {
+                        outBadgeClass = 'text-rose-300 bg-rose-950/60 border border-rose-700/50';
+                    } else if (outStr === 'TARGET_HIT') {
+                        outBadgeClass = 'text-emerald-300 bg-emerald-950/60 border border-emerald-700/50';
+                    }
+
+                    const overCap = Boolean(s.over_entry_cap);
+                    const rowClass = overCap ? 'bg-amber-950/20 hover:bg-amber-950/35 opacity-90' : 'hover:bg-slate-800/50';
+                    const overBadge = overCap
+                        ? `<span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-900/80 text-amber-300 border border-amber-600/60">OVER N (#${escapeHtml(s.signal_rank_in_day || '')})</span>`
+                        : '';
+
                     return `
-                    <tr class="hover:bg-slate-800/50">
+                    <tr class="${rowClass}">
                         <td class="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(s.trade_date)}</td>
                         <td class="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(s.signal_time)}</td>
-                        <td class="px-3 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml(s.symbol)}</td>
+                        <td class="px-3 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml(s.symbol)}${overBadge}</td>
                         <td class="px-3 py-2 font-semibold ${s.order_type === 'LONG' ? 'text-emerald-400' : 'text-rose-400'} whitespace-nowrap">${escapeHtml(s.order_type)}</td>
                         <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${badgeClass}">${escapeHtml(st)}</span></td>
                         <td class="px-3 py-2 text-slate-300 max-w-[240px] whitespace-normal break-words">${escapeHtml(s.audit_reason || '-')}</td>
-                        <td class="px-3 py-2 font-mono text-slate-200 whitespace-nowrap">${escapeHtml(s.outcome)}</td>
+                        <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold ${outBadgeClass}">${escapeHtml(s.outcome)}</span></td>
                         <td class="px-3 py-2 font-mono text-right text-blue-300 whitespace-nowrap">${formatRupee(s.capital_saved)}</td>
                         <td class="px-3 py-2 font-mono text-right text-emerald-300 whitespace-nowrap">${formatRupee(s.missed_opportunity)}</td>
-                        <td class="px-3 py-2 text-slate-400 whitespace-nowrap">${escapeHtml(s.reason || '')}</td>
+                        <td class="px-3 py-2 ${overCap ? 'text-amber-200/90' : 'text-slate-400'} whitespace-nowrap">${escapeHtml(s.reason || '')}</td>
                     </tr>
                 `}).join('');
             }
