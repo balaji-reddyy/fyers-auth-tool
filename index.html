@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Algo Login Portal</title>
+    <title>My Quant Portal</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cline x1='10' y1='20' x2='54' y2='20' stroke='%23334155' stroke-width='2.5' stroke-dasharray='4 4'/%3E%3Cline x1='10' y1='44' x2='54' y2='44' stroke='%23334155' stroke-width='2.5' stroke-dasharray='4 4'/%3E%3Cpolyline points='12,42 24,31 34,36 51,16' fill='none' stroke='%23fb923c' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='51' cy='16' r='4.5' fill='%2334d399'/%3E%3C/svg%3E">
     <!-- Tailwind CSS CDN for responsive UI -->
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -24,26 +25,35 @@
         
         <!-- Header -->
         <div class="border-b border-slate-700 pb-4 flex justify-between items-center">
-            <div>
-                <h1 class="text-xl font-bold text-orange-400">Algo Login Portal</h1>
-                <p class="text-xs text-slate-400 mt-1">Cross-Platform Authentication Utility <span class="font-bold italic text-orange-400">( Hare Krishna , Om Sai Ram)</span></p>
+            <div class="flex items-center gap-3">
+                <svg class="w-8 h-8 shrink-0 rounded-lg border border-slate-700/80 shadow" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <rect width="64" height="64" rx="14" fill="#0f172a"/>
+                    <line x1="10" y1="20" x2="54" y2="20" stroke="#334155" stroke-width="2.5" stroke-dasharray="4 4"/>
+                    <line x1="10" y1="44" x2="54" y2="44" stroke="#334155" stroke-width="2.5" stroke-dasharray="4 4"/>
+                    <polyline points="12,42 24,31 34,36 51,16" fill="none" stroke="#fb923c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                    <circle cx="51" cy="16" r="4.5" fill="#34d399"/>
+                </svg>
+                <div>
+                    <h1 class="text-xl font-bold text-orange-400">My Quant Portal</h1>
+                    <p class="text-xs text-slate-400 mt-0.5">Quantitative Trading &amp; Execution Suite <span class="font-bold italic text-orange-400">( Hare Krishna , Om Sai Ram)</span></p>
+                </div>
             </div>
             <button onclick="resetSession()" class="bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded text-xs font-semibold transition text-orange-300">Signout</button>
         </div>
 
         <!-- Navigation Tabs -->
         <div class="flex flex-wrap gap-2 border-b border-slate-700 pb-2">
-            <button id="tabBtnAuth" onclick="switchTab('auth')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-orange-600 text-white transition">
-                Login & Token Sync
-            </button>
             <button id="tabBtnAudit" onclick="switchTab('audit')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
                 Cockpit
+            </button>
+            <button id="tabBtnAuth" onclick="switchTab('auth')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-orange-600 text-white transition">
+                Login
             </button>
             <button id="tabBtnAnalytics" onclick="switchTab('analytics')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
                 Analytics
             </button>
             <button id="tabBtnVaBuckets" onclick="switchTab('va_buckets')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
-                VA Open Buckets
+                Money Zone
             </button>
         </div>
 
@@ -392,10 +402,22 @@
                     </div>
                 </div>
 
-                <!-- Loaded Symbol Search Bar -->
-                <div class="grid grid-cols-1 sm:grid-cols-6 gap-2 pt-2 border-t border-slate-800">
-                    <div class="sm:col-span-4">
-                        <input type="text" id="vaSymbolSearchInput" placeholder="Search loaded symbol (e.g. RELIANCE, SBIN)..." onkeydown="if(event.key === 'Enter') searchVaLoadedSymbol()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono uppercase text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                <!-- Loaded Symbol Search & Camarilla Tag Filter Bar -->
+                <div class="grid grid-cols-1 sm:grid-cols-8 gap-2 pt-2 border-t border-slate-800">
+                    <div class="sm:col-span-3">
+                        <input type="text" id="vaSymbolSearchInput" placeholder="Search symbol (e.g. RELIANCE, SBIN)..." onkeydown="if(event.key === 'Enter') searchVaLoadedSymbol()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono uppercase text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <select id="vaCamTagFilter" onchange="applyVaBucketView()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-orange-300 focus:ring-2 focus:ring-orange-500 outline-none">
+                            <option value="ALL">Cam Tag: All Zones</option>
+                            <option value="Above_H5">Above_H5 (Close &gt; H5)</option>
+                            <option value="Above_H4">Above_H4 (H4 &lt; Close &lt; H5)</option>
+                            <option value="Above_H3">Above_H3 (H3 &lt; Close &lt; H4)</option>
+                            <option value="Within H3_L3">Within H3_L3 (L3 &le; Close &le; H3)</option>
+                            <option value="Below_L3">Below_L3 (L4 &lt; Close &lt; L3)</option>
+                            <option value="Below_L4">Below_L4 (L5 &lt; Close &lt; L4)</option>
+                            <option value="Below_L5">Below_L5 (Close &lt; L5)</option>
+                        </select>
                     </div>
                     <div>
                         <button type="button" id="btnSearchVaSymbol" onclick="searchVaLoadedSymbol()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
@@ -452,13 +474,14 @@
                             <thead class="bg-slate-900 sticky top-0">
                                 <tr>
                                     <th class="px-2.5 py-2 text-left text-slate-300">Symbol</th>
-                                    <th class="px-2.5 py-2 text-right text-slate-300">% Chg</th>
+                                    <th onclick="toggleVaBucketSort('above', 'pct')" class="px-2.5 py-2 text-right text-slate-300 cursor-pointer hover:text-orange-300 select-none whitespace-nowrap" title="Sort by % Chg">% Chg <span id="sortIcon_above_pct" class="font-mono text-orange-300">&#9660;</span></th>
                                     <th class="px-2.5 py-2 text-right text-slate-300">1st 5m</th>
                                     <th class="px-2.5 py-2 text-right text-slate-300">VAH / POC / VAL</th>
+                                    <th onclick="toggleVaBucketSort('above', 'cam')" class="px-2.5 py-2 text-right text-slate-300 cursor-pointer hover:text-orange-300 select-none whitespace-nowrap" title="Sort by Cam Tag">Cam Tag <span id="sortIcon_above_cam" class="font-mono text-slate-500">&#8645;</span></th>
                                 </tr>
                             </thead>
                             <tbody id="vaBucketAboveBody" class="divide-y divide-slate-800">
-                                <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
+                                <tr><td colspan="5" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -474,13 +497,14 @@
                             <thead class="bg-slate-900 sticky top-0">
                                 <tr>
                                     <th class="px-2.5 py-2 text-left text-slate-300">Symbol</th>
-                                    <th class="px-2.5 py-2 text-right text-slate-300">% Chg</th>
+                                    <th onclick="toggleVaBucketSort('below', 'pct')" class="px-2.5 py-2 text-right text-slate-300 cursor-pointer hover:text-orange-300 select-none whitespace-nowrap" title="Sort by % Chg">% Chg <span id="sortIcon_below_pct" class="font-mono text-orange-300">&#9650;</span></th>
                                     <th class="px-2.5 py-2 text-right text-slate-300">1st 5m</th>
                                     <th class="px-2.5 py-2 text-right text-slate-300">VAH / POC / VAL</th>
+                                    <th onclick="toggleVaBucketSort('below', 'cam')" class="px-2.5 py-2 text-right text-slate-300 cursor-pointer hover:text-orange-300 select-none whitespace-nowrap" title="Sort by Cam Tag">Cam Tag <span id="sortIcon_below_cam" class="font-mono text-slate-500">&#8645;</span></th>
                                 </tr>
                             </thead>
                             <tbody id="vaBucketBelowBody" class="divide-y divide-slate-800">
-                                <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
+                                <tr><td colspan="5" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -496,13 +520,14 @@
                             <thead class="bg-slate-900 sticky top-0">
                                 <tr>
                                     <th class="px-2.5 py-2 text-left text-slate-300">Symbol</th>
-                                    <th class="px-2.5 py-2 text-right text-slate-300">% Chg</th>
+                                    <th onclick="toggleVaBucketSort('between', 'pct')" class="px-2.5 py-2 text-right text-slate-300 cursor-pointer hover:text-orange-300 select-none whitespace-nowrap" title="Sort by % Chg">% Chg <span id="sortIcon_between_pct" class="font-mono text-orange-300">&#9660;</span></th>
                                     <th class="px-2.5 py-2 text-right text-slate-300">1st 5m</th>
                                     <th class="px-2.5 py-2 text-right text-slate-300">VAH / POC / VAL</th>
+                                    <th onclick="toggleVaBucketSort('between', 'cam')" class="px-2.5 py-2 text-right text-slate-300 cursor-pointer hover:text-orange-300 select-none whitespace-nowrap" title="Sort by Cam Tag">Cam Tag <span id="sortIcon_between_cam" class="font-mono text-slate-500">&#8645;</span></th>
                                 </tr>
                             </thead>
                             <tbody id="vaBucketBetweenBody" class="divide-y divide-slate-800">
-                                <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
+                                <tr><td colspan="5" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -632,38 +657,128 @@
 
         let cachedVaBucketsData = null;
 
+        const vaBucketSortState = {
+            above: { field: 'pct', dir: 'desc' },
+            below: { field: 'pct', dir: 'asc' },
+            between: { field: 'pct', dir: 'desc' }
+        };
+
+        const CAM_TAG_RANK = {
+            'Above_H5': 7,
+            'Above_H4': 6,
+            'Above_H3': 5,
+            'Within H3_L3': 4,
+            'Below_L3': 3,
+            'Below_L4': 2,
+            'Below_L5': 1
+        };
+
+        function updateVaSortIcons() {
+            ['above', 'below', 'between'].forEach(bKey => {
+                const st = vaBucketSortState[bKey];
+                const pctEl = document.getElementById(`sortIcon_${bKey}_pct`);
+                const camEl = document.getElementById(`sortIcon_${bKey}_cam`);
+                if (pctEl) {
+                    if (st.field === 'pct') {
+                        pctEl.innerHTML = st.dir === 'asc' ? '&#9650;' : '&#9660;';
+                        pctEl.className = 'font-mono text-orange-300';
+                    } else {
+                        pctEl.innerHTML = '&#8645;';
+                        pctEl.className = 'font-mono text-slate-500';
+                    }
+                }
+                if (camEl) {
+                    if (st.field === 'cam') {
+                        camEl.innerHTML = st.dir === 'asc' ? '&#9650;' : '&#9660;';
+                        camEl.className = 'font-mono text-orange-300';
+                    } else {
+                        camEl.innerHTML = '&#8645;';
+                        camEl.className = 'font-mono text-slate-500';
+                    }
+                }
+            });
+        }
+
+        function toggleVaBucketSort(bucketKey, field) {
+            const cur = vaBucketSortState[bucketKey];
+            if (!cur) return;
+            if (cur.field === field) {
+                cur.dir = (cur.dir === 'asc') ? 'desc' : 'asc';
+            } else {
+                cur.field = field;
+                cur.dir = (bucketKey === 'below' && field === 'pct') ? 'asc' : 'desc';
+            }
+            updateVaSortIcons();
+            applyVaBucketView();
+        }
+
+        function sortVaRows(rows, bucketKey) {
+            const st = vaBucketSortState[bucketKey] || { field: 'pct', dir: 'desc' };
+            const mult = st.dir === 'asc' ? 1 : -1;
+            return [...rows].sort((a, b) => {
+                if (st.field === 'cam') {
+                    const ra = CAM_TAG_RANK[a.cam_tag] || 0;
+                    const rb = CAM_TAG_RANK[b.cam_tag] || 0;
+                    if (ra !== rb) return (ra - rb) * mult;
+                    const ca = String(a.cam_tag || '');
+                    const cb = String(b.cam_tag || '');
+                    if (ca !== cb) return ca.localeCompare(cb) * mult;
+                }
+                const pa = Number(a.pct_change) || 0;
+                const pb = Number(b.pct_change) || 0;
+                if (pa !== pb) return (pa - pb) * mult;
+                return String(a.symbol || '').localeCompare(String(b.symbol || ''));
+            });
+        }
+
+        function getCamTagBadgeClass(tag) {
+            switch (tag) {
+                case 'Above_H5':
+                    return 'bg-emerald-900/90 text-emerald-200 border border-emerald-500/70';
+                case 'Above_H4':
+                    return 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/60';
+                case 'Above_H3':
+                    return 'bg-teal-950/80 text-teal-300 border border-teal-700/60';
+                case 'Below_L5':
+                    return 'bg-rose-900/90 text-rose-200 border border-rose-500/70';
+                case 'Below_L4':
+                    return 'bg-rose-950/80 text-rose-300 border border-rose-700/60';
+                case 'Below_L3':
+                    return 'bg-orange-950/80 text-orange-300 border border-orange-700/60';
+                default:
+                    return 'bg-slate-800 text-slate-300 border border-slate-700/70';
+            }
+        }
+
         function applyVaBucketView() {
             const statusMsg = document.getElementById('vaStatusMsg');
             if (!cachedVaBucketsData) return;
 
+            updateVaSortIcons();
+
             const rawQuery = (document.getElementById('vaSymbolSearchInput')?.value || '').trim().toUpperCase();
             const cleanQuery = rawQuery.replace(/^NSE:/, '').replace(/-EQ$/, '');
+            const camFilter = (document.getElementById('vaCamTagFilter')?.value || 'ALL').trim();
 
             const allAbove = cachedVaBucketsData.buckets?.above_vah || [];
             const allBelow = cachedVaBucketsData.buckets?.below_val || [];
             const allBetween = cachedVaBucketsData.buckets?.between_va || [];
             const allNoData = cachedVaBucketsData.buckets?.no_data || [];
 
-            if (!cleanQuery) {
-                document.getElementById('vaCountAbove').textContent = allAbove.length;
-                document.getElementById('vaCountBelow').textContent = allBelow.length;
-                document.getElementById('vaCountBetween').textContent = allBetween.length;
-                document.getElementById('vaCountNoData').textContent = allNoData.length;
-
-                renderVaBucketRows('vaBucketAboveBody', allAbove);
-                renderVaBucketRows('vaBucketBelowBody', allBelow);
-                renderVaBucketRows('vaBucketBetweenBody', allBetween);
-                return;
-            }
-
             const matchFn = r => {
-                const sym = String(r.symbol || '').toUpperCase().replace(/^NSE:/, '').replace(/-EQ$/, '');
-                return sym === cleanQuery || sym.includes(cleanQuery);
+                if (cleanQuery) {
+                    const sym = String(r.symbol || '').toUpperCase().replace(/^NSE:/, '').replace(/-EQ$/, '');
+                    if (!(sym === cleanQuery || sym.includes(cleanQuery))) return false;
+                }
+                if (camFilter && camFilter !== 'ALL') {
+                    if (String(r.cam_tag || '') !== camFilter) return false;
+                }
+                return true;
             };
 
-            const filtAbove = allAbove.filter(matchFn);
-            const filtBelow = allBelow.filter(matchFn);
-            const filtBetween = allBetween.filter(matchFn);
+            const filtAbove = sortVaRows(allAbove.filter(matchFn), 'above');
+            const filtBelow = sortVaRows(allBelow.filter(matchFn), 'below');
+            const filtBetween = sortVaRows(allBetween.filter(matchFn), 'between');
             const filtNoData = allNoData.filter(matchFn);
 
             document.getElementById('vaCountAbove').textContent = filtAbove.length;
@@ -675,25 +790,28 @@
             renderVaBucketRows('vaBucketBelowBody', filtBelow);
             renderVaBucketRows('vaBucketBetweenBody', filtBetween);
 
-            const totalMatches = filtAbove.length + filtBelow.length + filtBetween.length + filtNoData.length;
-            if (statusMsg) {
+            const hasFilter = Boolean(cleanQuery) || (camFilter && camFilter !== 'ALL');
+            if (statusMsg && hasFilter) {
+                const totalMatches = filtAbove.length + filtBelow.length + filtBetween.length;
+                const descParts = [];
+                if (cleanQuery) descParts.push(`Symbol='${cleanQuery}'`);
+                if (camFilter && camFilter !== 'ALL') descParts.push(`CamTag='${camFilter}'`);
+                const filterDesc = descParts.join(' & ');
                 if (totalMatches === 0) {
-                    statusMsg.textContent = `Search '${cleanQuery}': Not found in loaded data for ${cachedVaBucketsData.trade_date} (may still be in deferred batches).`;
+                    statusMsg.textContent = `Filter (${filterDesc}): 0 matching stocks in loaded data for ${cachedVaBucketsData.trade_date}.`;
                 } else {
-                    statusMsg.textContent = `Search '${cleanQuery}': Showing ${totalMatches} matching symbol(s) in respective bucket(s) for ${cachedVaBucketsData.trade_date}.`;
+                    statusMsg.textContent = `Filter (${filterDesc}): Showing ${totalMatches} matching stock(s) for ${cachedVaBucketsData.trade_date}.`;
                 }
+            } else if (statusMsg && !hasFilter) {
+                const bm = cachedVaBucketsData.batch_meta || {};
+                statusMsg.textContent = `Completed ${cachedVaBucketsData.trade_date} against T-1 (${cachedVaBucketsData.prev_trading_date}). Deferred remaining: ${bm.deferred_remaining || 0}.`;
             }
         }
 
         function searchVaLoadedSymbol() {
             const statusMsg = document.getElementById('vaStatusMsg');
-            const q = (document.getElementById('vaSymbolSearchInput')?.value || '').trim();
             if (!cachedVaBucketsData) {
                 if (statusMsg) statusMsg.textContent = 'Load data first by clicking Analyze before searching.';
-                return;
-            }
-            if (!q) {
-                clearVaSymbolSearch();
                 return;
             }
             applyVaBucketView();
@@ -701,21 +819,18 @@
 
         function clearVaSymbolSearch() {
             const inputEl = document.getElementById('vaSymbolSearchInput');
-            const statusMsg = document.getElementById('vaStatusMsg');
+            const camEl = document.getElementById('vaCamTagFilter');
             if (inputEl) inputEl.value = '';
+            if (camEl) camEl.value = 'ALL';
             if (!cachedVaBucketsData) return;
             applyVaBucketView();
-            const bm = cachedVaBucketsData.batch_meta || {};
-            if (statusMsg) {
-                statusMsg.textContent = `Completed ${cachedVaBucketsData.trade_date} against T-1 (${cachedVaBucketsData.prev_trading_date}). Deferred remaining: ${bm.deferred_remaining || 0}.`;
-            }
         }
 
         function renderVaBucketRows(tbodyId, rows) {
             const tbody = document.getElementById(tbodyId);
             if (!tbody) return;
             if (!rows || rows.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No stocks in this bucket.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5" class="px-3 py-4 text-center text-slate-500">No stocks in this bucket.</td></tr>';
                 return;
             }
             tbody.innerHTML = rows.map(r => {
@@ -723,12 +838,15 @@
                 const pctClass = pct > 0 ? 'text-emerald-400' : (pct < 0 ? 'text-rose-400' : 'text-slate-300');
                 const sign = pct > 0 ? '+' : '';
                 const cacheTag = r.from_cache ? '<span class="ml-1 text-[10px] text-slate-500">[C]</span>' : '';
+                const camTag = String(r.cam_tag || '-');
+                const camBadgeClass = getCamTagBadgeClass(camTag);
                 return `
                     <tr class="hover:bg-slate-800/50">
                         <td class="px-2.5 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml((r.symbol || '').replace(/^NSE:/, '').replace(/-EQ$/, ''))}${cacheTag}</td>
                         <td class="px-2.5 py-2 font-mono text-right font-semibold ${pctClass} whitespace-nowrap">${sign}${pct.toFixed(2)}%</td>
                         <td class="px-2.5 py-2 font-mono text-right text-slate-200 whitespace-nowrap">${Number(r.first_5m_close || 0).toFixed(2)}</td>
                         <td class="px-2.5 py-2 font-mono text-right text-slate-400 whitespace-nowrap">${Number(r.prev_vah || 0).toFixed(2)} / ${Number(r.prev_poc || 0).toFixed(2)} / ${Number(r.prev_val || 0).toFixed(2)}</td>
+                        <td class="px-2.5 py-2 font-mono text-right whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${camBadgeClass}">${escapeHtml(camTag)}</span></td>
                     </tr>
                 `;
             }).join('');
