@@ -364,30 +364,49 @@
 
         <!-- TAB 4: VALUE AREA OPEN BUCKETS -->
         <div id="tabVaBuckets" class="hidden space-y-4">
-            <div class="grid grid-cols-1 sm:grid-cols-6 gap-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
-                <div>
-                    <label class="block text-[11px] text-slate-400 mb-1">Trade Date (T)</label>
-                    <input type="date" id="vaTradeDateInput" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+            <div class="space-y-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
+                <div class="grid grid-cols-1 sm:grid-cols-6 gap-3">
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Trade Date (T)</label>
+                        <input type="date" id="vaTradeDateInput" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Batch Size</label>
+                        <input type="number" id="vaBatchSizeInput" value="25" min="1" max="100" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                    </div>
+                    <div class="flex items-end">
+                        <label class="flex items-center space-x-2 text-xs text-slate-300 pb-1.5 cursor-pointer">
+                            <input type="checkbox" id="vaForceRecalcCheck" class="w-4 h-4 text-orange-500 bg-slate-900 border-slate-700 rounded focus:ring-orange-500">
+                            <span>Force Recalculate</span>
+                        </label>
+                    </div>
+                    <div class="sm:col-span-2 flex items-end">
+                        <button id="btnAnalyzeVaBuckets" onclick="fetchVaOpenBuckets()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                            Analyze
+                        </button>
+                    </div>
+                    <div class="flex items-end">
+                        <button id="btnSyncFnoList" onclick="syncFnoStockUniverse()" class="w-full bg-blue-600 hover:bg-blue-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                            Sync F&amp;O List
+                        </button>
+                    </div>
                 </div>
-                <div>
-                    <label class="block text-[11px] text-slate-400 mb-1">Batch Size</label>
-                    <input type="number" id="vaBatchSizeInput" value="25" min="1" max="100" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
-                </div>
-                <div class="flex items-end">
-                    <label class="flex items-center space-x-2 text-xs text-slate-300 pb-1.5 cursor-pointer">
-                        <input type="checkbox" id="vaForceRecalcCheck" class="w-4 h-4 text-orange-500 bg-slate-900 border-slate-700 rounded focus:ring-orange-500">
-                        <span>Force Recalculate</span>
-                    </label>
-                </div>
-                <div class="flex items-end">
-                    <button id="btnSyncFnoList" onclick="syncFnoStockUniverse()" class="w-full bg-blue-600 hover:bg-blue-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
-                        Sync F&amp;O List
-                    </button>
-                </div>
-                <div class="sm:col-span-2 flex items-end">
-                    <button id="btnAnalyzeVaBuckets" onclick="fetchVaOpenBuckets()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
-                        Analyze
-                    </button>
+
+                <!-- Loaded Symbol Search Bar -->
+                <div class="grid grid-cols-1 sm:grid-cols-6 gap-2 pt-2 border-t border-slate-800">
+                    <div class="sm:col-span-4">
+                        <input type="text" id="vaSymbolSearchInput" placeholder="Search loaded symbol (e.g. RELIANCE, SBIN)..." onkeydown="if(event.key === 'Enter') searchVaLoadedSymbol()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono uppercase text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                    </div>
+                    <div>
+                        <button type="button" id="btnSearchVaSymbol" onclick="searchVaLoadedSymbol()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                            Search
+                        </button>
+                    </div>
+                    <div>
+                        <button type="button" id="btnClearVaSearch" onclick="clearVaSymbolSearch()" class="w-full bg-slate-700 hover:bg-slate-600 py-1.5 px-3 rounded text-xs font-semibold text-slate-200 transition">
+                            Reset
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -611,6 +630,87 @@
             });
         }
 
+        let cachedVaBucketsData = null;
+
+        function applyVaBucketView() {
+            const statusMsg = document.getElementById('vaStatusMsg');
+            if (!cachedVaBucketsData) return;
+
+            const rawQuery = (document.getElementById('vaSymbolSearchInput')?.value || '').trim().toUpperCase();
+            const cleanQuery = rawQuery.replace(/^NSE:/, '').replace(/-EQ$/, '');
+
+            const allAbove = cachedVaBucketsData.buckets?.above_vah || [];
+            const allBelow = cachedVaBucketsData.buckets?.below_val || [];
+            const allBetween = cachedVaBucketsData.buckets?.between_va || [];
+            const allNoData = cachedVaBucketsData.buckets?.no_data || [];
+
+            if (!cleanQuery) {
+                document.getElementById('vaCountAbove').textContent = allAbove.length;
+                document.getElementById('vaCountBelow').textContent = allBelow.length;
+                document.getElementById('vaCountBetween').textContent = allBetween.length;
+                document.getElementById('vaCountNoData').textContent = allNoData.length;
+
+                renderVaBucketRows('vaBucketAboveBody', allAbove);
+                renderVaBucketRows('vaBucketBelowBody', allBelow);
+                renderVaBucketRows('vaBucketBetweenBody', allBetween);
+                return;
+            }
+
+            const matchFn = r => {
+                const sym = String(r.symbol || '').toUpperCase().replace(/^NSE:/, '').replace(/-EQ$/, '');
+                return sym === cleanQuery || sym.includes(cleanQuery);
+            };
+
+            const filtAbove = allAbove.filter(matchFn);
+            const filtBelow = allBelow.filter(matchFn);
+            const filtBetween = allBetween.filter(matchFn);
+            const filtNoData = allNoData.filter(matchFn);
+
+            document.getElementById('vaCountAbove').textContent = filtAbove.length;
+            document.getElementById('vaCountBelow').textContent = filtBelow.length;
+            document.getElementById('vaCountBetween').textContent = filtBetween.length;
+            document.getElementById('vaCountNoData').textContent = filtNoData.length;
+
+            renderVaBucketRows('vaBucketAboveBody', filtAbove);
+            renderVaBucketRows('vaBucketBelowBody', filtBelow);
+            renderVaBucketRows('vaBucketBetweenBody', filtBetween);
+
+            const totalMatches = filtAbove.length + filtBelow.length + filtBetween.length + filtNoData.length;
+            if (statusMsg) {
+                if (totalMatches === 0) {
+                    statusMsg.textContent = `Search '${cleanQuery}': Not found in loaded data for ${cachedVaBucketsData.trade_date} (may still be in deferred batches).`;
+                } else {
+                    statusMsg.textContent = `Search '${cleanQuery}': Showing ${totalMatches} matching symbol(s) in respective bucket(s) for ${cachedVaBucketsData.trade_date}.`;
+                }
+            }
+        }
+
+        function searchVaLoadedSymbol() {
+            const statusMsg = document.getElementById('vaStatusMsg');
+            const q = (document.getElementById('vaSymbolSearchInput')?.value || '').trim();
+            if (!cachedVaBucketsData) {
+                if (statusMsg) statusMsg.textContent = 'Load data first by clicking Analyze before searching.';
+                return;
+            }
+            if (!q) {
+                clearVaSymbolSearch();
+                return;
+            }
+            applyVaBucketView();
+        }
+
+        function clearVaSymbolSearch() {
+            const inputEl = document.getElementById('vaSymbolSearchInput');
+            const statusMsg = document.getElementById('vaStatusMsg');
+            if (inputEl) inputEl.value = '';
+            if (!cachedVaBucketsData) return;
+            applyVaBucketView();
+            const bm = cachedVaBucketsData.batch_meta || {};
+            if (statusMsg) {
+                statusMsg.textContent = `Completed ${cachedVaBucketsData.trade_date} against T-1 (${cachedVaBucketsData.prev_trading_date}). Deferred remaining: ${bm.deferred_remaining || 0}.`;
+            }
+        }
+
         function renderVaBucketRows(tbodyId, rows) {
             const tbody = document.getElementById(tbodyId);
             if (!tbody) return;
@@ -662,11 +762,7 @@
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                 const data = await resp.json();
 
-                const cnt = data.counts || {};
-                document.getElementById('vaCountAbove').textContent = cnt.above_vah || 0;
-                document.getElementById('vaCountBetween').textContent = cnt.between_va || 0;
-                document.getElementById('vaCountBelow').textContent = cnt.below_val || 0;
-                document.getElementById('vaCountNoData').textContent = cnt.no_data || 0;
+                cachedVaBucketsData = data;
 
                 const uni = data.universe || {};
                 const bm = data.batch_meta || {};
@@ -675,11 +771,10 @@
                 document.getElementById('vaCacheMeta').textContent =
                     `T (${data.trade_date}) vs T-1 (${data.prev_trading_date}) | Cache Hits: ${bm.cache_hits || 0} | Computed: ${bm.computed_now || 0} | Deferred: ${bm.deferred_remaining || 0}`;
 
-                renderVaBucketRows('vaBucketAboveBody', data.buckets?.above_vah || []);
-                renderVaBucketRows('vaBucketBetweenBody', data.buckets?.between_va || []);
-                renderVaBucketRows('vaBucketBelowBody', data.buckets?.below_val || []);
+                applyVaBucketView();
 
-                if (statusMsg) {
+                const activeSearch = (document.getElementById('vaSymbolSearchInput')?.value || '').trim();
+                if (statusMsg && !activeSearch) {
                     statusMsg.textContent = `Completed ${tradeDate} against T-1 (${data.prev_trading_date}). Deferred remaining: ${bm.deferred_remaining || 0}.`;
                 }
             } catch (err) {
