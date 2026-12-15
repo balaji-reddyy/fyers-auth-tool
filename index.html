@@ -6,6 +6,16 @@
     <title>Algo Login Portal</title>
     <!-- Tailwind CSS CDN for responsive UI -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes vaSweep {
+            0% { transform: translateX(-100%); width: 45%; }
+            50% { transform: translateX(120%); width: 55%; }
+            100% { transform: translateX(250%); width: 45%; }
+        }
+        .progress-sweep {
+            animation: vaSweep 1.3s ease-in-out infinite;
+        }
+    </style>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
 
@@ -31,6 +41,9 @@
             </button>
             <button id="tabBtnAnalytics" onclick="switchTab('analytics')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
                 Analytics
+            </button>
+            <button id="tabBtnVaBuckets" onclick="switchTab('va_buckets')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
+                VA Open Buckets
             </button>
         </div>
 
@@ -233,7 +246,7 @@
 
             <!-- Indeterminate Progress Bar (Active while Analyze request is in progress) -->
             <div id="analyticsProgressBar" class="hidden w-full h-1.5 bg-slate-900 border border-slate-700/70 rounded-full overflow-hidden">
-                <div class="h-full w-1/3 bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 rounded-full animate-pulse"></div>
+                <div class="h-full bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 rounded-full progress-sweep"></div>
             </div>
 
             <!-- Granularity Toggle, View Mode & 3:30 PM IST Cutoff Status -->
@@ -348,6 +361,133 @@
         </div>
     </div>
 
+
+        <!-- TAB 4: VALUE AREA OPEN BUCKETS -->
+        <div id="tabVaBuckets" class="hidden space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-6 gap-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Trade Date (T)</label>
+                    <input type="date" id="vaTradeDateInput" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Batch Size</label>
+                    <input type="number" id="vaBatchSizeInput" value="25" min="1" max="100" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                </div>
+                <div class="flex items-end">
+                    <label class="flex items-center space-x-2 text-xs text-slate-300 pb-1.5 cursor-pointer">
+                        <input type="checkbox" id="vaForceRecalcCheck" class="w-4 h-4 text-orange-500 bg-slate-900 border-slate-700 rounded focus:ring-orange-500">
+                        <span>Force Recalculate</span>
+                    </label>
+                </div>
+                <div class="flex items-end">
+                    <button id="btnSyncFnoList" onclick="syncFnoStockUniverse()" class="w-full bg-blue-600 hover:bg-blue-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                        Sync F&amp;O List
+                    </button>
+                </div>
+                <div class="sm:col-span-2 flex items-end">
+                    <button id="btnAnalyzeVaBuckets" onclick="fetchVaOpenBuckets()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                        Analyze
+                    </button>
+                </div>
+            </div>
+
+            <!-- Full-Width Indeterminate Progress Bar -->
+            <div id="vaProgressBar" class="hidden w-full h-1.5 bg-slate-900 border border-slate-700/70 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 rounded-full progress-sweep"></div>
+            </div>
+
+            <div class="flex flex-wrap justify-between items-center gap-2 text-xs font-mono text-slate-400 px-0.5">
+                <span id="vaUniverseMeta">Universe: Awaiting sync/load (fno_stock_universe)</span>
+                <span id="vaCacheMeta">T-1 VA Ref: --</span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+                <div class="bg-emerald-950/40 border border-emerald-700/50 rounded-lg p-2.5">
+                    <div class="text-emerald-400 text-[11px]">Above Prior VAH</div>
+                    <div id="vaCountAbove" class="font-bold font-mono text-emerald-300 text-sm mt-0.5">0</div>
+                </div>
+                <div class="bg-amber-950/40 border border-amber-700/50 rounded-lg p-2.5">
+                    <div class="text-amber-400 text-[11px]">Between VAH &amp; VAL</div>
+                    <div id="vaCountBetween" class="font-bold font-mono text-amber-300 text-sm mt-0.5">0</div>
+                </div>
+                <div class="bg-rose-950/40 border border-rose-700/50 rounded-lg p-2.5">
+                    <div class="text-rose-400 text-[11px]">Below Prior VAL</div>
+                    <div id="vaCountBelow" class="font-bold font-mono text-rose-300 text-sm mt-0.5">0</div>
+                </div>
+                <div class="bg-slate-900/70 border border-slate-700/60 rounded-lg p-2.5">
+                    <div class="text-slate-400 text-[11px]">No Data / Skipped</div>
+                    <div id="vaCountNoData" class="font-bold font-mono text-slate-200 text-sm mt-0.5">0</div>
+                </div>
+            </div>
+
+            <div id="vaStatusMsg" class="text-xs font-mono text-slate-400">Sync F&amp;O stock list or choose a trade date and click Analyze.</div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                <div class="border border-emerald-800/60 rounded-lg bg-slate-900/40 overflow-hidden">
+                    <div class="bg-emerald-950/60 px-3 py-2 border-b border-emerald-800/50 text-xs font-bold text-emerald-300">
+                        Above Prior VAH (1st 5m Close &gt; VAH)
+                    </div>
+                    <div class="overflow-x-auto max-h-[26rem] overflow-y-auto">
+                        <table class="min-w-full divide-y divide-slate-800 text-xs">
+                            <thead class="bg-slate-900 sticky top-0">
+                                <tr>
+                                    <th class="px-2.5 py-2 text-left text-slate-300">Symbol</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">% Chg</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">1st 5m</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">VAH / POC / VAL</th>
+                                </tr>
+                            </thead>
+                            <tbody id="vaBucketAboveBody" class="divide-y divide-slate-800">
+                                <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="border border-amber-800/60 rounded-lg bg-slate-900/40 overflow-hidden">
+                    <div class="bg-amber-950/60 px-3 py-2 border-b border-amber-800/50 text-xs font-bold text-amber-300">
+                        Between VAH &amp; VAL (VAL &le; 1st 5m Close &le; VAH)
+                    </div>
+                    <div class="overflow-x-auto max-h-[26rem] overflow-y-auto">
+                        <table class="min-w-full divide-y divide-slate-800 text-xs">
+                            <thead class="bg-slate-900 sticky top-0">
+                                <tr>
+                                    <th class="px-2.5 py-2 text-left text-slate-300">Symbol</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">% Chg</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">1st 5m</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">VAH / POC / VAL</th>
+                                </tr>
+                            </thead>
+                            <tbody id="vaBucketBetweenBody" class="divide-y divide-slate-800">
+                                <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="border border-rose-800/60 rounded-lg bg-slate-900/40 overflow-hidden">
+                    <div class="bg-rose-950/60 px-3 py-2 border-b border-rose-800/50 text-xs font-bold text-rose-300">
+                        Below Prior VAL (1st 5m Close &lt; VAL)
+                    </div>
+                    <div class="overflow-x-auto max-h-[26rem] overflow-y-auto">
+                        <table class="min-w-full divide-y divide-slate-800 text-xs">
+                            <thead class="bg-slate-900 sticky top-0">
+                                <tr>
+                                    <th class="px-2.5 py-2 text-left text-slate-300">Symbol</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">% Chg</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">1st 5m</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">VAH / POC / VAL</th>
+                                </tr>
+                            </thead>
+                            <tbody id="vaBucketBelowBody" class="divide-y divide-slate-800">
+                                <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     <!-- Security & Setup Modal (Solid Opaque Background) -->
     <div id="passcodeModal" class="fixed inset-0 bg-slate-950 flex items-center justify-center p-4 z-50">
         <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-sm w-full p-6 space-y-4 shadow-2xl">
@@ -377,6 +517,137 @@
 
     <script>
         const PROFILES_API_URL = "https://8gb4zbvmdh.execute-api.us-east-1.amazonaws.com/profiles";
+
+        function encodePortalPasscode(rawPasscode) {
+            const clean = String(rawPasscode || '').trim();
+            if (!clean) return '';
+            const bytes = new TextEncoder().encode(clean);
+            let bin = '';
+            bytes.forEach(b => { bin += String.fromCharCode(b); });
+            return 'b64:' + btoa(bin);
+        }
+
+        function initVaBucketsDate() {
+            const el = document.getElementById('vaTradeDateInput');
+            if (el && !el.value) {
+                const today = new Date();
+                const yyyy = today.getFullYear();
+                const mm = String(today.getMonth() + 1).padStart(2, '0');
+                const dd = String(today.getDate()).padStart(2, '0');
+                el.value = `${yyyy}-${mm}-${dd}`;
+            }
+        }
+
+        async function syncFnoStockUniverse() {
+            const statusMsg = document.getElementById('vaStatusMsg');
+            const uniMeta = document.getElementById('vaUniverseMeta');
+            const btn = document.getElementById('btnSyncFnoList');
+            const progressBar = document.getElementById('vaProgressBar');
+            const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+
+            if (progressBar) progressBar.classList.remove('hidden');
+            if (btn) btn.disabled = true;
+            if (statusMsg) statusMsg.textContent = 'Syncing F&O stock universe (stocks only) from FYERS...';
+
+            try {
+                let url = `${PROFILES_API_URL}?req_type=sync_fno_universe`;
+                if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+                const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                const data = await resp.json();
+                if (uniMeta) {
+                    uniMeta.textContent = `Universe: ${data.symbol_count || 0} stocks | Synced: ${data.synced_at_ist || '-'}`;
+                }
+                if (statusMsg) {
+                    statusMsg.textContent = `Synced ${data.symbol_count || 0} F&O stocks into fno_stock_universe.`;
+                }
+            } catch (err) {
+                if (statusMsg) statusMsg.textContent = `F&O sync error: ${err.message}`;
+            } finally {
+                if (progressBar) progressBar.classList.add('hidden');
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function renderVaBucketRows(tbodyId, rows) {
+            const tbody = document.getElementById(tbodyId);
+            if (!tbody) return;
+            if (!rows || rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No stocks in this bucket.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = rows.map(r => {
+                const pct = Number(r.pct_change) || 0;
+                const pctClass = pct > 0 ? 'text-emerald-400' : (pct < 0 ? 'text-rose-400' : 'text-slate-300');
+                const sign = pct > 0 ? '+' : '';
+                const cacheTag = r.from_cache ? '<span class="ml-1 text-[10px] text-slate-500">[C]</span>' : '';
+                return `
+                    <tr class="hover:bg-slate-800/50">
+                        <td class="px-2.5 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml((r.symbol || '').replace(/^NSE:/, '').replace(/-EQ$/, ''))}${cacheTag}</td>
+                        <td class="px-2.5 py-2 font-mono text-right font-semibold ${pctClass} whitespace-nowrap">${sign}${pct.toFixed(2)}%</td>
+                        <td class="px-2.5 py-2 font-mono text-right text-slate-200 whitespace-nowrap">${Number(r.first_5m_close || 0).toFixed(2)}</td>
+                        <td class="px-2.5 py-2 font-mono text-right text-slate-400 whitespace-nowrap">${Number(r.prev_vah || 0).toFixed(2)} / ${Number(r.prev_poc || 0).toFixed(2)} / ${Number(r.prev_val || 0).toFixed(2)}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function fetchVaOpenBuckets() {
+            initVaBucketsDate();
+            const isoDate = document.getElementById('vaTradeDateInput').value;
+            const tradeDate = formatDateToDDMMYYYY(isoDate);
+            const batchSize = document.getElementById('vaBatchSizeInput').value || '25';
+            const forceRecalc = Boolean(document.getElementById('vaForceRecalcCheck')?.checked);
+            const statusMsg = document.getElementById('vaStatusMsg');
+            const progressBar = document.getElementById('vaProgressBar');
+            const btn = document.getElementById('btnAnalyzeVaBuckets');
+
+            if (!tradeDate) {
+                if (statusMsg) statusMsg.textContent = 'Please select a valid trade date.';
+                return;
+            }
+
+            const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+            if (progressBar) progressBar.classList.remove('hidden');
+            if (btn) btn.disabled = true;
+            if (statusMsg) statusMsg.textContent = `Categorizing F&O stocks for ${tradeDate} (force_recalculate=${forceRecalc})...`;
+
+            try {
+                let url = `${PROFILES_API_URL}?req_type=value_area_open&trade_date=${encodeURIComponent(tradeDate)}&batch_size=${encodeURIComponent(batchSize)}&force_recalculate=${forceRecalc}`;
+                if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+
+                const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                const data = await resp.json();
+
+                const cnt = data.counts || {};
+                document.getElementById('vaCountAbove').textContent = cnt.above_vah || 0;
+                document.getElementById('vaCountBetween').textContent = cnt.between_va || 0;
+                document.getElementById('vaCountBelow').textContent = cnt.below_val || 0;
+                document.getElementById('vaCountNoData').textContent = cnt.no_data || 0;
+
+                const uni = data.universe || {};
+                const bm = data.batch_meta || {};
+                document.getElementById('vaUniverseMeta').textContent =
+                    `Universe: ${uni.total_universe_count || 0} stocks | Synced: ${uni.synced_at_ist || 'Not synced'}`;
+                document.getElementById('vaCacheMeta').textContent =
+                    `T (${data.trade_date}) vs T-1 (${data.prev_trading_date}) | Cache Hits: ${bm.cache_hits || 0} | Computed: ${bm.computed_now || 0} | Deferred: ${bm.deferred_remaining || 0}`;
+
+                renderVaBucketRows('vaBucketAboveBody', data.buckets?.above_vah || []);
+                renderVaBucketRows('vaBucketBetweenBody', data.buckets?.between_va || []);
+                renderVaBucketRows('vaBucketBelowBody', data.buckets?.below_val || []);
+
+                if (statusMsg) {
+                    statusMsg.textContent = `Completed ${tradeDate} against T-1 (${data.prev_trading_date}). Deferred remaining: ${bm.deferred_remaining || 0}.`;
+                }
+            } catch (err) {
+                if (statusMsg) statusMsg.textContent = `Value Area analysis error: ${err.message}`;
+            } finally {
+                if (progressBar) progressBar.classList.add('hidden');
+                if (btn) btn.disabled = false;
+            }
+        }
+
         let profiles = [];
         let temporaryAuthToken = null; 
         let pendingAuditProfile = null;
@@ -531,7 +802,7 @@
                 const reqTypeVal = (document.getElementById('analyticsRequestType')?.value || 'queue_counterfactual').trim();
                 let url = `${PROFILES_API_URL}?request_type=${encodeURIComponent(reqTypeVal)}&start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}&strategy=${encodeURIComponent(strategy)}`;
                 if (passcode) {
-                    url += `&passcode=${encodeURIComponent(passcode)}`;
+                    url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
                 }
 
                 const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
@@ -691,11 +962,13 @@
             const tabAnalytics = document.getElementById('tabAnalytics');
             const btnAuth = document.getElementById('tabBtnAuth');
             const btnAudit = document.getElementById('tabBtnAudit');
+            const tabVaBuckets = document.getElementById('tabVaBuckets');
             const btnAnalytics = document.getElementById('tabBtnAnalytics');
+            const btnVaBuckets = document.getElementById('tabBtnVaBuckets');
 
             // Reset all tabs & buttons
-            [tabAuth, tabAudit, tabAnalytics].forEach(el => { if (el) el.classList.add('hidden'); });
-            [btnAuth, btnAudit, btnAnalytics].forEach(btn => {
+            [tabAuth, tabAudit, tabAnalytics, tabVaBuckets].forEach(el => { if (el) el.classList.add('hidden'); });
+            [btnAuth, btnAudit, btnAnalytics, btnVaBuckets].forEach(btn => {
                 if (btn) {
                     btn.classList.remove('bg-orange-600', 'text-white');
                     btn.classList.add('bg-slate-700', 'text-slate-300');
@@ -720,6 +993,15 @@
                 btnAnalytics.classList.remove('bg-slate-700', 'text-slate-300');
                 btnAnalytics.classList.add('bg-orange-600', 'text-white');
                 initAnalyticsDates();
+            } else if (tabName === 'va_buckets') {
+                if (tabVaBuckets) tabVaBuckets.classList.remove('hidden');
+                container.classList.remove('max-w-xl');
+                container.classList.add('max-w-6xl');
+                if (btnVaBuckets) {
+                    btnVaBuckets.classList.remove('bg-slate-700', 'text-slate-300');
+                    btnVaBuckets.classList.add('bg-orange-600', 'text-white');
+                }
+                initVaBucketsDate();
             } else {
                 tabAuth.classList.remove('hidden');
                 container.classList.remove('max-w-5xl');
@@ -805,7 +1087,7 @@
             try {
                 let url = `${PROFILES_API_URL}?req_type=positions`;
                 if (passcode) {
-                    url += `&passcode=${encodeURIComponent(passcode)}`;
+                    url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
                 }
 
                 const response = await fetch(url, {
@@ -865,7 +1147,7 @@
             try {
                 let url = `${PROFILES_API_URL}?req_type=audit_logs&trade_date=${encodeURIComponent(tradeDate)}`;
                 if (passcode) {
-                    url += `&passcode=${encodeURIComponent(passcode)}`;
+                    url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
                 }
 
                 const response = await fetch(url, {
@@ -1012,7 +1294,7 @@
             logMessage("Authenticating with AWS backend...");
 
             try {
-                const response = await fetch(`${PROFILES_API_URL}?passcode=${encodeURIComponent(passcode)}`, {
+                const response = await fetch(`${PROFILES_API_URL}?passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`, {
                     method: 'GET',
                     headers: { 'Accept': 'application/json' }
                 });
@@ -1235,7 +1517,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
 
             const p = pendingAuditProfile;
             const expectedToken = temporaryAuthToken;
-            const auditUrl = `${PROFILES_API_URL}?passcode=${encodeURIComponent(passcode)}&req_type=audit&user_name=${encodeURIComponent(p.user_name)}`;
+            const auditUrl = `${PROFILES_API_URL}?passcode=${encodeURIComponent(encodePortalPasscode(passcode))}&req_type=audit&user_name=${encodeURIComponent(p.user_name)}`;
 
             logMessage("[Stage 3] Executing Audit Verification against DynamoDB...");
 
