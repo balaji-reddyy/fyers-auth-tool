@@ -43,10 +43,10 @@
 
         <!-- Navigation Tabs -->
         <div class="flex flex-wrap gap-2 border-b border-slate-700 pb-2">
-            <button id="tabBtnAudit" onclick="switchTab('audit')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
+            <button id="tabBtnAudit" onclick="switchTab('audit')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-orange-600 text-white transition">
                 Cockpit
             </button>
-            <button id="tabBtnAuth" onclick="switchTab('auth')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-orange-600 text-white transition">
+            <button id="tabBtnAuth" onclick="switchTab('auth')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
                 Login
             </button>
             <button id="tabBtnAnalytics" onclick="switchTab('analytics')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition">
@@ -58,7 +58,7 @@
         </div>
 
         <!-- TAB 1: EXISTING AUTH & TOKEN SYNC (100% UNCHANGED) -->
-        <div id="tabAuth" class="space-y-6">
+        <div id="tabAuth" class="hidden space-y-6">
             <!-- Main Form Group -->
             <div class="space-y-4">
                 <!-- User Selection Dropdown -->
@@ -111,7 +111,7 @@
         </div>
 
         <!-- TAB 2: LIVE AUDIT SNAPSHOT (trade_audit_logs) -->
-        <div id="tabAudit" class="hidden space-y-4">
+        <div id="tabAudit" class="space-y-4">
             <!-- Controls Bar -->
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
                 <div>
@@ -925,6 +925,7 @@
                     profiles = JSON.parse(savedProfiles);
                     document.getElementById('passcodeModal').classList.add('hidden');
                     populateDropdown();
+                    switchTab('audit');
                     logMessage("Loaded profiles from secure session.");
                 } else {
                     logMessage("Awaiting security verification...");
@@ -1571,6 +1572,7 @@
                 sessionStorage.setItem('fyers_session_passcode', passcode);
                 document.getElementById('passcodeModal').classList.add('hidden');
                 populateDropdown();
+                switchTab('audit');
                 logMessage("Profiles loaded successfully from AWS DynamoDB.");
 
             } catch (error) {
