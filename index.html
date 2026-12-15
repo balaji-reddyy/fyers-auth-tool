@@ -422,12 +422,13 @@
 
             <div id="vaStatusMsg" class="text-xs font-mono text-slate-400">Sync F&amp;O stock list or choose a trade date and click Analyze.</div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
-                <div class="border border-emerald-800/60 rounded-lg bg-slate-900/40 overflow-hidden">
-                    <div class="bg-emerald-950/60 px-3 py-2 border-b border-emerald-800/50 text-xs font-bold text-emerald-300">
-                        Above Prior VAH (1st 5m Close &gt; VAH)
+            <div id="vaBucketsGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                <div id="vaCardAbove" class="border border-emerald-800/60 rounded-lg bg-slate-900/40 overflow-hidden transition-all">
+                    <div class="bg-emerald-950/60 px-3 py-2 border-b border-emerald-800/50 flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-emerald-300">Above Prior VAH (1st 5m Close &gt; VAH)</span>
+                        <button type="button" id="vaMaxBtnAbove" onclick="toggleVaBucketMax('above')" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-emerald-900/80 hover:bg-emerald-800 text-emerald-200 border border-emerald-700/60 shrink-0 transition">Expand</button>
                     </div>
-                    <div class="overflow-x-auto max-h-[26rem] overflow-y-auto">
+                    <div id="vaScrollAbove" class="overflow-x-auto max-h-[26rem] overflow-y-auto">
                         <table class="min-w-full divide-y divide-slate-800 text-xs">
                             <thead class="bg-slate-900 sticky top-0">
                                 <tr>
@@ -444,32 +445,12 @@
                     </div>
                 </div>
 
-                <div class="border border-amber-800/60 rounded-lg bg-slate-900/40 overflow-hidden">
-                    <div class="bg-amber-950/60 px-3 py-2 border-b border-amber-800/50 text-xs font-bold text-amber-300">
-                        Between VAH &amp; VAL (VAL &le; 1st 5m Close &le; VAH)
+                <div id="vaCardBelow" class="border border-rose-800/60 rounded-lg bg-slate-900/40 overflow-hidden transition-all">
+                    <div class="bg-rose-950/60 px-3 py-2 border-b border-rose-800/50 flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-rose-300">Below Prior VAL (1st 5m Close &lt; VAL)</span>
+                        <button type="button" id="vaMaxBtnBelow" onclick="toggleVaBucketMax('below')" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-rose-900/80 hover:bg-rose-800 text-rose-200 border border-rose-700/60 shrink-0 transition">Expand</button>
                     </div>
-                    <div class="overflow-x-auto max-h-[26rem] overflow-y-auto">
-                        <table class="min-w-full divide-y divide-slate-800 text-xs">
-                            <thead class="bg-slate-900 sticky top-0">
-                                <tr>
-                                    <th class="px-2.5 py-2 text-left text-slate-300">Symbol</th>
-                                    <th class="px-2.5 py-2 text-right text-slate-300">% Chg</th>
-                                    <th class="px-2.5 py-2 text-right text-slate-300">1st 5m</th>
-                                    <th class="px-2.5 py-2 text-right text-slate-300">VAH / POC / VAL</th>
-                                </tr>
-                            </thead>
-                            <tbody id="vaBucketBetweenBody" class="divide-y divide-slate-800">
-                                <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div class="border border-rose-800/60 rounded-lg bg-slate-900/40 overflow-hidden">
-                    <div class="bg-rose-950/60 px-3 py-2 border-b border-rose-800/50 text-xs font-bold text-rose-300">
-                        Below Prior VAL (1st 5m Close &lt; VAL)
-                    </div>
-                    <div class="overflow-x-auto max-h-[26rem] overflow-y-auto">
+                    <div id="vaScrollBelow" class="overflow-x-auto max-h-[26rem] overflow-y-auto">
                         <table class="min-w-full divide-y divide-slate-800 text-xs">
                             <thead class="bg-slate-900 sticky top-0">
                                 <tr>
@@ -480,6 +461,28 @@
                                 </tr>
                             </thead>
                             <tbody id="vaBucketBelowBody" class="divide-y divide-slate-800">
+                                <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="vaCardBetween" class="border border-amber-800/60 rounded-lg bg-slate-900/40 overflow-hidden transition-all">
+                    <div class="bg-amber-950/60 px-3 py-2 border-b border-amber-800/50 flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-amber-300">Between VAH &amp; VAL (VAL &le; 1st 5m Close &le; VAH)</span>
+                        <button type="button" id="vaMaxBtnBetween" onclick="toggleVaBucketMax('between')" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-amber-900/80 hover:bg-amber-800 text-amber-200 border border-amber-700/60 shrink-0 transition">Expand</button>
+                    </div>
+                    <div id="vaScrollBetween" class="overflow-x-auto max-h-[26rem] overflow-y-auto">
+                        <table class="min-w-full divide-y divide-slate-800 text-xs">
+                            <thead class="bg-slate-900 sticky top-0">
+                                <tr>
+                                    <th class="px-2.5 py-2 text-left text-slate-300">Symbol</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">% Chg</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">1st 5m</th>
+                                    <th class="px-2.5 py-2 text-right text-slate-300">VAH / POC / VAL</th>
+                                </tr>
+                            </thead>
+                            <tbody id="vaBucketBetweenBody" class="divide-y divide-slate-800">
                                 <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
                             </tbody>
                         </table>
@@ -567,6 +570,45 @@
                 if (progressBar) progressBar.classList.add('hidden');
                 if (btn) btn.disabled = false;
             }
+        }
+
+        let activeVaMaxBucket = null;
+
+        function toggleVaBucketMax(bucketKey) {
+            const keys = ['above', 'below', 'between'];
+            const map = {
+                above: { card: 'vaCardAbove', scroll: 'vaScrollAbove', btn: 'vaMaxBtnAbove' },
+                below: { card: 'vaCardBelow', scroll: 'vaScrollBelow', btn: 'vaMaxBtnBelow' },
+                between: { card: 'vaCardBetween', scroll: 'vaScrollBetween', btn: 'vaMaxBtnBetween' }
+            };
+            activeVaMaxBucket = (activeVaMaxBucket === bucketKey) ? null : bucketKey;
+
+            keys.forEach(k => {
+                const entry = map[k];
+                const cardEl = document.getElementById(entry.card);
+                const scrollEl = document.getElementById(entry.scroll);
+                const btnEl = document.getElementById(entry.btn);
+                if (!cardEl || !scrollEl || !btnEl) return;
+
+                if (activeVaMaxBucket === null) {
+                    cardEl.classList.remove('hidden', 'lg:col-span-3');
+                    scrollEl.classList.remove('max-h-[42rem]');
+                    scrollEl.classList.add('max-h-[26rem]');
+                    btnEl.textContent = 'Expand';
+                } else if (activeVaMaxBucket === k) {
+                    cardEl.classList.remove('hidden');
+                    cardEl.classList.add('lg:col-span-3');
+                    scrollEl.classList.remove('max-h-[26rem]');
+                    scrollEl.classList.add('max-h-[42rem]');
+                    btnEl.textContent = 'Minimize';
+                } else {
+                    cardEl.classList.add('hidden');
+                    cardEl.classList.remove('lg:col-span-3');
+                    scrollEl.classList.remove('max-h-[42rem]');
+                    scrollEl.classList.add('max-h-[26rem]');
+                    btnEl.textContent = 'Expand';
+                }
+            });
         }
 
         function renderVaBucketRows(tbodyId, rows) {
