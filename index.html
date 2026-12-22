@@ -349,7 +349,7 @@
                     </thead>
                     <tbody id="analyticsDailyBody" class="divide-y divide-slate-800 bg-slate-900/40">
                         <tr>
-                            <td colspan="5" class="px-3 py-6 text-center text-slate-500">No day-wise breakdown available yet.</td>
+                            <td colspan="6" class="px-3 py-6 text-center text-slate-500">No day-wise breakdown available yet.</td>
                         </tr>
                     </tbody>
                 </table>
@@ -478,10 +478,11 @@
                                     <th class="px-2.5 py-2 text-right text-slate-300">1st 5m</th>
                                     <th class="px-2.5 py-2 text-right text-slate-300">VAH / POC / VAL</th>
                                     <th onclick="toggleVaBucketSort('above', 'cam')" class="px-2.5 py-2 text-right text-slate-300 cursor-pointer hover:text-orange-300 select-none whitespace-nowrap" title="Sort by Cam Tag">Cam Tag <span id="sortIcon_above_cam" class="font-mono text-slate-500">&#8645;</span></th>
+                                    <th class="px-2.5 py-2 text-center text-slate-300 whitespace-nowrap" title="Chart">Chart</th>
                                 </tr>
                             </thead>
                             <tbody id="vaBucketAboveBody" class="divide-y divide-slate-800">
-                                <tr><td colspan="5" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
+                                <tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -501,10 +502,11 @@
                                     <th class="px-2.5 py-2 text-right text-slate-300">1st 5m</th>
                                     <th class="px-2.5 py-2 text-right text-slate-300">VAH / POC / VAL</th>
                                     <th onclick="toggleVaBucketSort('below', 'cam')" class="px-2.5 py-2 text-right text-slate-300 cursor-pointer hover:text-orange-300 select-none whitespace-nowrap" title="Sort by Cam Tag">Cam Tag <span id="sortIcon_below_cam" class="font-mono text-slate-500">&#8645;</span></th>
+                                    <th class="px-2.5 py-2 text-center text-slate-300 whitespace-nowrap" title="Chart">Chart</th>
                                 </tr>
                             </thead>
                             <tbody id="vaBucketBelowBody" class="divide-y divide-slate-800">
-                                <tr><td colspan="5" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
+                                <tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -524,16 +526,87 @@
                                     <th class="px-2.5 py-2 text-right text-slate-300">1st 5m</th>
                                     <th class="px-2.5 py-2 text-right text-slate-300">VAH / POC / VAL</th>
                                     <th onclick="toggleVaBucketSort('between', 'cam')" class="px-2.5 py-2 text-right text-slate-300 cursor-pointer hover:text-orange-300 select-none whitespace-nowrap" title="Sort by Cam Tag">Cam Tag <span id="sortIcon_between_cam" class="font-mono text-slate-500">&#8645;</span></th>
+                                    <th class="px-2.5 py-2 text-center text-slate-300 whitespace-nowrap" title="Chart">Chart</th>
                                 </tr>
                             </thead>
                             <tbody id="vaBucketBetweenBody" class="divide-y divide-slate-800">
-                                <tr><td colspan="5" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
+                                <tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">No stocks yet.</td></tr>
                             </tbody>
                         </table>
                     </div>
                 </div>
             </div>
         </div>
+
+
+    <!-- Developing Profile & Camarilla Pop-Out Chart Modal -->
+    <div id="profileChartModal" class="fixed inset-0 bg-slate-950/90 flex items-center justify-center p-3 sm:p-6 z-50 hidden" onkeydown="if(event.key==='Escape') closeProfileChartModal()">
+        <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-6xl p-4 sm:p-5 space-y-3 shadow-2xl max-h-[95vh] overflow-y-auto">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div>
+                    <h3 id="chartModalTitle" class="text-base font-bold text-orange-400">Developing Profile &amp; Camarilla Chart</h3>
+                    <p id="chartModalSubtitle" class="text-[11px] font-mono text-slate-400">T-1 VAH/POC/VAL (dotted) • dVAH (green band) • dVAL (red band) • dPOC (yellow) • Cam H3-L5</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="fetchDevelopingVaChart()" class="bg-orange-600 hover:bg-orange-500 px-3 py-1.5 rounded text-xs font-semibold transition">Reload</button>
+                    <button type="button" onclick="closeProfileChartModal()" class="bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded text-xs font-semibold text-slate-200 transition">Close</button>
+                </div>
+            </div>
+
+            <div id="chartModalProgressBar" class="hidden w-full h-1.5 bg-slate-950 border border-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 rounded-full progress-sweep"></div>
+            </div>
+
+            <!-- Individual Indicator Hide/Unhide Toggles -->
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-2 text-[11px] font-mono">
+                <label class="flex items-center gap-1 cursor-pointer text-emerald-300">
+                    <input type="checkbox" id="ind_candles" checked onchange="renderDevelopingVaChart()" class="accent-emerald-500"> Candles
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-emerald-400">
+                    <input type="checkbox" id="ind_dev_vah" checked onchange="renderDevelopingVaChart()" class="accent-emerald-500"> dVAH Band (Green)
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-rose-400">
+                    <input type="checkbox" id="ind_dev_val" checked onchange="renderDevelopingVaChart()" class="accent-rose-500"> dVAL Band (Red)
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-yellow-300">
+                    <input type="checkbox" id="ind_dev_poc" checked onchange="renderDevelopingVaChart()" class="accent-yellow-400"> dPOC (Yellow)
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-amber-300">
+                    <input type="checkbox" id="ind_prev_vah" checked onchange="renderDevelopingVaChart()" class="accent-amber-400"> T-1 VAH
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-amber-200">
+                    <input type="checkbox" id="ind_prev_poc" checked onchange="renderDevelopingVaChart()" class="accent-amber-300"> T-1 POC
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-orange-300">
+                    <input type="checkbox" id="ind_prev_val" checked onchange="renderDevelopingVaChart()" class="accent-orange-400"> T-1 VAL
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-teal-300">
+                    <input type="checkbox" id="ind_cam_h3l3" checked onchange="renderDevelopingVaChart()" class="accent-teal-400"> Cam H3/L3
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-cyan-300">
+                    <input type="checkbox" id="ind_cam_h4l4" checked onchange="renderDevelopingVaChart()" class="accent-cyan-400"> Cam H4/L4
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-fuchsia-300">
+                    <input type="checkbox" id="ind_cam_h5l5" onchange="renderDevelopingVaChart()" class="accent-fuchsia-400"> Cam H5/L5
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-slate-300">
+                    <input type="checkbox" id="ind_autoscale_cam" onchange="renderDevelopingVaChart()" class="accent-orange-500"> Include Cam in Y-Scale
+                </label>
+            </div>
+
+            <div id="chartModalStatus" class="text-xs font-mono text-slate-400">Ready.</div>
+            <div id="chartCamValuesStrip" class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2">
+                Camarilla Levels: --
+            </div>
+
+            <div class="border border-slate-800 rounded-lg bg-slate-950 overflow-hidden relative">
+                <canvas id="mpPopoutCanvas" width="1160" height="500" class="w-full h-[460px] block"></canvas>
+            </div>
+            <div id="chartModalMigrations" class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2">
+                POC Migrations: --
+            </div>
+        </div>
+    </div>
 
     <!-- Security & Setup Modal (Solid Opaque Background) -->
     <div id="passcodeModal" class="fixed inset-0 bg-slate-950 flex items-center justify-center p-4 z-50">
@@ -830,7 +903,7 @@
             const tbody = document.getElementById(tbodyId);
             if (!tbody) return;
             if (!rows || rows.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" class="px-3 py-4 text-center text-slate-500">No stocks in this bucket.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">No stocks in this bucket.</td></tr>';
                 return;
             }
             tbody.innerHTML = rows.map(r => {
@@ -840,13 +913,24 @@
                 const cacheTag = r.from_cache ? '<span class="ml-1 text-[10px] text-slate-500">[C]</span>' : '';
                 const camTag = String(r.cam_tag || '-');
                 const camBadgeClass = getCamTagBadgeClass(camTag);
+                const cleanSym = (r.symbol || '').replace(/^NSE:/, '').replace(/-EQ$/, '');
+                const chartDate = cachedVaBucketsData?.trade_date || formatDateToDDMMYYYY(document.getElementById('vaTradeDateInput')?.value || '');
                 return `
                     <tr class="hover:bg-slate-800/50">
-                        <td class="px-2.5 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml((r.symbol || '').replace(/^NSE:/, '').replace(/-EQ$/, ''))}${cacheTag}</td>
+                        <td class="px-2.5 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml(cleanSym)}${cacheTag}</td>
                         <td class="px-2.5 py-2 font-mono text-right font-semibold ${pctClass} whitespace-nowrap">${sign}${pct.toFixed(2)}%</td>
                         <td class="px-2.5 py-2 font-mono text-right text-slate-200 whitespace-nowrap">${Number(r.first_5m_close || 0).toFixed(2)}</td>
                         <td class="px-2.5 py-2 font-mono text-right text-slate-400 whitespace-nowrap">${Number(r.prev_vah || 0).toFixed(2)} / ${Number(r.prev_poc || 0).toFixed(2)} / ${Number(r.prev_val || 0).toFixed(2)}</td>
                         <td class="px-2.5 py-2 font-mono text-right whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${camBadgeClass}">${escapeHtml(camTag)}</span></td>
+                        <td class="px-2 py-2 text-center whitespace-nowrap">
+                            <button type="button" onclick="openProfileChartModal('${escapeHtml(cleanSym)}', '${escapeHtml(chartDate)}')" title="Open Developing Profile & Camarilla Chart" class="inline-flex items-center justify-center p-1 rounded bg-slate-800 hover:bg-orange-600 text-orange-300 hover:text-white border border-slate-700 transition">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                                    <polyline points="15 3 21 3 21 9"></polyline>
+                                    <line x1="10" y1="14" x2="21" y2="3"></line>
+                                </svg>
+                            </button>
+                        </td>
                     </tr>
                 `;
             }).join('');
@@ -1147,7 +1231,7 @@
             });
 
             if (daily.length === 0) {
-                dayBody.innerHTML = '<tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">No day-wise rows for selected range.</td></tr>';
+                dayBody.innerHTML = '<tr><td colspan="6" class="px-3 py-6 text-center text-slate-500">No day-wise rows for selected range.</td></tr>';
             } else {
                 dayBody.innerHTML = daily.map(d => `
                     <tr class="hover:bg-slate-800/50">
@@ -1800,6 +1884,238 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 logMessage(`[Stage 3: Cloud Audit] 🔴 Error during verification: ${err.message}`);
             } finally {
                 pendingAuditProfile = null;
+            }
+        }
+
+
+        let activeChartSymbol = '';
+        let activeChartDate = '';
+        let cachedDevVaChartData = null;
+
+        function openProfileChartModal(symbol, tradeDateStr) {
+            activeChartSymbol = String(symbol || '').trim().toUpperCase();
+            activeChartDate = String(tradeDateStr || '').trim();
+            const modal = document.getElementById('profileChartModal');
+            const title = document.getElementById('chartModalTitle');
+            if (title) title.textContent = `Developing Profile & Camarilla Chart — ${activeChartSymbol} (${activeChartDate})`;
+            if (modal) modal.classList.remove('hidden');
+            fetchDevelopingVaChart();
+        }
+
+        function closeProfileChartModal() {
+            const modal = document.getElementById('profileChartModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function fetchDevelopingVaChart() {
+            if (!activeChartSymbol || !activeChartDate) return;
+            const prog = document.getElementById('chartModalProgressBar');
+            const status = document.getElementById('chartModalStatus');
+            const camStrip = document.getElementById('chartCamValuesStrip');
+            const migStrip = document.getElementById('chartModalMigrations');
+            const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+
+            if (prog) prog.classList.remove('hidden');
+            if (status) status.textContent = `Loading T-1 VA, Camarilla, and T footprint bars for ${activeChartSymbol} (${activeChartDate})...`;
+
+            try {
+                let url = `${PROFILES_API_URL}?req_type=developing_va_chart&symbol=${encodeURIComponent(activeChartSymbol)}&trade_date=${encodeURIComponent(activeChartDate)}&va_pct=0.70`;
+                if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+
+                const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                const data = await resp.json();
+                cachedDevVaChartData = data;
+
+                const pva = data.prev_va || {};
+                const cam = pva.camarilla || {};
+                if (camStrip) {
+                    camStrip.textContent =
+                        `T-1 VA: VAH ${Number(pva.vah||0).toFixed(2)} | POC ${Number(pva.poc||0).toFixed(2)} | VAL ${Number(pva.val||0).toFixed(2)}  ||  ` +
+                        `Camarilla (${pva.cam_tag || '-'}): H5 ${Number(cam.h5||0).toFixed(2)} | H4 ${Number(cam.h4||0).toFixed(2)} | H3 ${Number(cam.h3||0).toFixed(2)} | L3 ${Number(cam.l3||0).toFixed(2)} | L4 ${Number(cam.l4||0).toFixed(2)} | L5 ${Number(cam.l5||0).toFixed(2)}`;
+                }
+
+                const migs = data.migrations || [];
+                if (migStrip) {
+                    migStrip.textContent = migs.length
+                        ? `POC Migrations (${migs.length}): ` + migs.map(m => `${m.time_ist} ${m.direction} (${m.from_poc}->${m.to_poc})`).join(' | ')
+                        : 'POC Migrations: None detected.';
+                }
+
+                if (status) status.textContent = `Loaded ${data.bar_count || 0} bars for ${data.symbol || activeChartSymbol} on ${data.trade_date} (T-1: ${data.prev_trading_date}).`;
+                renderDevelopingVaChart();
+            } catch (err) {
+                if (status) status.textContent = `Chart error: ${err.message}`;
+            } finally {
+                if (prog) prog.classList.add('hidden');
+            }
+        }
+
+        function isIndChecked(id, fallback = true) {
+            const el = document.getElementById(id);
+            return el ? Boolean(el.checked) : fallback;
+        }
+
+        function renderDevelopingVaChart() {
+            const canvas = document.getElementById('mpPopoutCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, w, h);
+
+            const data = cachedDevVaChartData;
+            const bars = data?.bars || [];
+            if (!bars.length) {
+                ctx.fillStyle = '#64748b';
+                ctx.font = '14px monospace';
+                ctx.fillText('No chart bars available.', 32, h / 2);
+                return;
+            }
+
+            const showCandles = isIndChecked('ind_candles');
+            const showDevVah = isIndChecked('ind_dev_vah');
+            const showDevVal = isIndChecked('ind_dev_val');
+            const showDevPoc = isIndChecked('ind_dev_poc');
+            const showPrevVah = isIndChecked('ind_prev_vah');
+            const showPrevPoc = isIndChecked('ind_prev_poc');
+            const showPrevVal = isIndChecked('ind_prev_val');
+            const showCamH3L3 = isIndChecked('ind_cam_h3l3');
+            const showCamH4L4 = isIndChecked('ind_cam_h4l4');
+            const showCamH5L5 = isIndChecked('ind_cam_h5l5', false);
+            const includeCamScale = isIndChecked('ind_autoscale_cam', false);
+
+            const padL = 68, padR = 24, padT = 22, padB = 36;
+            const plotW = w - padL - padR, plotH = h - padT - padB;
+
+            const prices = [];
+            bars.forEach(b => { prices.push(Number(b.high), Number(b.low)); });
+            if (showDevVah) bars.forEach(b => prices.push(Number(b.dev_vah)));
+            if (showDevVal) bars.forEach(b => prices.push(Number(b.dev_val)));
+            if (showDevPoc) bars.forEach(b => prices.push(Number(b.dev_poc)));
+
+            const pva = data.prev_va || {};
+            const cam = pva.camarilla || {};
+            if (showPrevVah && Number(pva.vah)) prices.push(Number(pva.vah));
+            if (showPrevPoc && Number(pva.poc)) prices.push(Number(pva.poc));
+            if (showPrevVal && Number(pva.val)) prices.push(Number(pva.val));
+            if (includeCamScale) {
+                if (showCamH3L3) { if (Number(cam.h3)) prices.push(Number(cam.h3)); if (Number(cam.l3)) prices.push(Number(cam.l3)); }
+                if (showCamH4L4) { if (Number(cam.h4)) prices.push(Number(cam.h4)); if (Number(cam.l4)) prices.push(Number(cam.l4)); }
+                if (showCamH5L5) { if (Number(cam.h5)) prices.push(Number(cam.h5)); if (Number(cam.l5)) prices.push(Number(cam.l5)); }
+            }
+
+            const minP = Math.min(...prices), maxP = Math.max(...prices);
+            const span = Math.max(0.01, maxP - minP);
+            const yOf = p => padT + ((maxP - Number(p)) / span) * plotH;
+            const stepX = plotW / Math.max(1, bars.length);
+            const xOf = i => padL + (i + 0.5) * stepX;
+
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            ctx.font = '11px monospace';
+            ctx.fillStyle = '#94a3b8';
+            for (let g = 0; g <= 5; g++) {
+                const gy = padT + (g / 5) * plotH;
+                ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
+                ctx.fillText((maxP - (g / 5) * span).toFixed(1), 6, gy + 4);
+            }
+
+            const drawBand = (upperKey, lowerKey, fillRgba, strokeColor) => {
+                ctx.save();
+                ctx.beginPath();
+                bars.forEach((b, i) => {
+                    const x = xOf(i), y = yOf(b[upperKey]);
+                    if (i === 0) ctx.moveTo(x, y);
+                    else { ctx.lineTo(x, yOf(bars[i - 1][upperKey])); ctx.lineTo(x, y); }
+                });
+                for (let i = bars.length - 1; i >= 0; i--) {
+                    const x = xOf(i), y = yOf(bars[i][lowerKey]);
+                    ctx.lineTo(x, y);
+                    if (i > 0) ctx.lineTo(xOf(i - 1), y);
+                }
+                ctx.closePath();
+                ctx.fillStyle = fillRgba;
+                ctx.fill();
+
+                ctx.beginPath();
+                bars.forEach((b, i) => {
+                    const x = xOf(i), y = yOf(b[upperKey]);
+                    if (i === 0) ctx.moveTo(x, y);
+                    else { ctx.lineTo(x, yOf(bars[i - 1][upperKey])); ctx.lineTo(x, y); }
+                });
+                ctx.strokeStyle = strokeColor;
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+                ctx.restore();
+            };
+
+            if (showDevVah) drawBand('dev_vah', 'dev_poc', 'rgba(16, 185, 129, 0.16)', '#10b981');
+            if (showDevVal) drawBand('dev_poc', 'dev_val', 'rgba(244, 63, 94, 0.16)', '#f43f5e');
+
+            const drawHLine = (val, color, dash, label) => {
+                const num = Number(val);
+                if (!num) return;
+                const y = yOf(num);
+                if (y < padT - 12 || y > h - padB + 12) return;
+                ctx.save();
+                ctx.setLineDash(dash);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.3;
+                ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+                ctx.restore();
+                ctx.fillStyle = color;
+                ctx.fillText(`${label} ${num.toFixed(1)}`, padL + 6, y - 4);
+            };
+
+            if (showPrevVah) drawHLine(pva.vah, '#f59e0b', [2, 4], 'T-1 VAH');
+            if (showPrevPoc) drawHLine(pva.poc, '#facc15', [2, 4], 'T-1 POC');
+            if (showPrevVal) drawHLine(pva.val, '#fb923c', [2, 4], 'T-1 VAL');
+
+            if (showCamH3L3) {
+                drawHLine(cam.h3, '#2dd4bf', [6, 4], 'H3');
+                drawHLine(cam.l3, '#2dd4bf', [6, 4], 'L3');
+            }
+            if (showCamH4L4) {
+                drawHLine(cam.h4, '#38bdf8', [8, 4], 'H4');
+                drawHLine(cam.l4, '#38bdf8', [8, 4], 'L4');
+            }
+            if (showCamH5L5) {
+                drawHLine(cam.h5, '#e879f9', [10, 4], 'H5');
+                drawHLine(cam.l5, '#e879f9', [10, 4], 'L5');
+            }
+
+            if (showCandles) {
+                const bodyW = Math.max(2, Math.min(10, stepX * 0.62));
+                bars.forEach((b, i) => {
+                    const cx = xOf(i);
+                    const o = Number(b.open), c = Number(b.close), hi = Number(b.high), lo = Number(b.low);
+                    const bull = c >= o;
+                    ctx.strokeStyle = bull ? '#34d399' : '#fb7185';
+                    ctx.beginPath(); ctx.moveTo(cx, yOf(hi)); ctx.lineTo(cx, yOf(lo)); ctx.stroke();
+                    const top = yOf(Math.max(o, c)), bot = yOf(Math.min(o, c));
+                    ctx.fillStyle = bull ? '#10b981' : '#f43f5e';
+                    ctx.fillRect(cx - bodyW / 2, top, bodyW, Math.max(1.5, bot - top));
+                    if (i % 8 === 0 || i === bars.length - 1) {
+                        ctx.fillStyle = '#64748b';
+                        ctx.fillText(b.time_ist, cx - 14, h - 12);
+                    }
+                });
+            }
+
+            if (showDevPoc) {
+                ctx.save();
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                bars.forEach((b, i) => {
+                    const x = xOf(i), y = yOf(b.dev_poc);
+                    if (i === 0) ctx.moveTo(x, y);
+                    else { ctx.lineTo(x, yOf(bars[i - 1].dev_poc)); ctx.lineTo(x, y); }
+                });
+                ctx.stroke();
+                ctx.restore();
             }
         }
 
