@@ -580,14 +580,14 @@
                 <label class="flex items-center gap-1 cursor-pointer text-orange-300">
                     <input type="checkbox" id="ind_prev_val" checked onchange="renderDevelopingVaChart()" class="accent-orange-400"> T-1 VAL
                 </label>
-                <label class="flex items-center gap-1 cursor-pointer text-teal-300">
-                    <input type="checkbox" id="ind_cam_h3l3" checked onchange="renderDevelopingVaChart()" class="accent-teal-400"> Cam H3/L3
+                <label class="flex items-center gap-1 cursor-pointer text-yellow-300">
+                    <input type="checkbox" id="ind_cam_h3l3" checked onchange="renderDevelopingVaChart()" class="accent-yellow-400"> Cam H3/L3
                 </label>
-                <label class="flex items-center gap-1 cursor-pointer text-cyan-300">
-                    <input type="checkbox" id="ind_cam_h4l4" checked onchange="renderDevelopingVaChart()" class="accent-cyan-400"> Cam H4/L4
+                <label class="flex items-center gap-1 cursor-pointer text-pink-600">
+                    <input type="checkbox" id="ind_cam_h4l4" checked onchange="renderDevelopingVaChart()" class="accent-pink-600"> Cam H4/L4
                 </label>
-                <label class="flex items-center gap-1 cursor-pointer text-fuchsia-300">
-                    <input type="checkbox" id="ind_cam_h5l5" onchange="renderDevelopingVaChart()" class="accent-fuchsia-400"> Cam H5/L5
+                <label class="flex items-center gap-1 cursor-pointer text-blue-400">
+                    <input type="checkbox" id="ind_cam_h5l5" onchange="renderDevelopingVaChart()" class="accent-blue-500"> Cam H5/L5
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-lime-300">
                     <input type="checkbox" id="ind_breakouts" checked onchange="renderDevelopingVaChart()" class="accent-lime-500"> Breakouts (O/C)
@@ -602,13 +602,16 @@
                 <span id="hudCrosshairInfo" class="text-orange-300">Cursor: --</span>
             </div>
 
-            <div id="chartModalStatus" class="text-xs font-mono text-slate-400">Ready.</div>
+            <details id="chartStatusDetails" class="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5 text-[11px] font-mono text-slate-400">
+                <summary class="cursor-pointer select-none text-slate-300 hover:text-orange-300">Session Status (Expand)</summary>
+                <div id="chartModalStatus" class="pt-1.5 text-slate-400">Ready.</div>
+            </details>
             <div id="chartCamValuesStrip" class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2">
                 Camarilla Levels: --
             </div>
 
             <div class="border border-slate-800 rounded-lg bg-slate-950 overflow-hidden relative">
-                <canvas id="mpPopoutCanvas" width="1160" height="500" class="w-full h-[460px] block cursor-crosshair"></canvas>
+                <canvas id="mpPopoutCanvas" width="1160" height="560" class="w-full h-[520px] block cursor-crosshair"></canvas>
                 <div id="chartFloatingTooltip" class="pointer-events-none hidden fixed z-[60] bg-slate-950/95 border border-orange-500/60 rounded-lg px-3 py-2 text-[11px] font-mono text-slate-100 shadow-2xl space-y-0.5"></div>
             </div>
             <div id="chartModalMigrations" class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2">
@@ -2054,7 +2057,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
             const showBreakouts = isIndChecked('ind_breakouts');
             const includeCamScale = isIndChecked('ind_autoscale_cam', false);
 
-            const padL = 72, padR = 24, padT = 24, padB = 38;
+            const padL = 72, padR = 96, padT = 24, padB = 38;
             const plotW = w - padL - padR, plotH = h - padT - padB;
 
             const prices = [];
@@ -2154,8 +2157,11 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 ctx.lineWidth = 1.3;
                 ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
                 ctx.restore();
+                ctx.save();
                 ctx.fillStyle = color;
-                ctx.fillText(`${label} ${num.toFixed(1)}`, padL + 6, y - 4);
+                ctx.textAlign = 'left';
+                ctx.fillText(`${label} ${num.toFixed(1)}`, w - padR + 5, y + 3);
+                ctx.restore();
             };
 
             if (showPrevVah) drawHLine(pva.vah, '#f59e0b', [2, 4], 'T-1 VAH');
@@ -2163,16 +2169,16 @@ Response: ${JSON.stringify(data, null, 2)}`);
             if (showPrevVal) drawHLine(pva.val, '#fb923c', [2, 4], 'T-1 VAL');
 
             if (showCamH3L3) {
-                drawHLine(cam.h3, '#2dd4bf', [6, 4], 'H3');
-                drawHLine(cam.l3, '#2dd4bf', [6, 4], 'L3');
+                drawHLine(cam.h3, '#facc15', [2, 4], 'H3');
+                drawHLine(cam.l3, '#facc15', [2, 4], 'L3');
             }
             if (showCamH4L4) {
-                drawHLine(cam.h4, '#38bdf8', [8, 4], 'H4');
-                drawHLine(cam.l4, '#38bdf8', [8, 4], 'L4');
+                drawHLine(cam.h4, '#be185d', [2, 4], 'H4');
+                drawHLine(cam.l4, '#be185d', [2, 4], 'L4');
             }
             if (showCamH5L5) {
-                drawHLine(cam.h5, '#e879f9', [10, 4], 'H5');
-                drawHLine(cam.l5, '#e879f9', [10, 4], 'L5');
+                drawHLine(cam.h5, '#3b82f6', [2, 4], 'H5');
+                drawHLine(cam.l5, '#3b82f6', [2, 4], 'L5');
             }
 
             // Candlesticks + Open/Close Breakout Markers
@@ -2302,7 +2308,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
                         `<div>O: <span class="text-slate-100">${o.toFixed(2)}</span>  H: <span class="text-emerald-300">${hi.toFixed(2)}</span>  L: <span class="text-rose-300">${lo.toFixed(2)}</span>  C: <span class="text-slate-100">${c.toFixed(2)}</span></div>` +
                         `<div>Candle %: <span class="${candlePct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${candlePct >= 0 ? '+' : ''}${candlePct.toFixed(2)}%</span>  |  vs T-1: <span class="${vsPrevPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${vsPrevPct >= 0 ? '+' : ''}${vsPrevPct.toFixed(2)}%</span></div>` +
                         `<div>dVAH: <span class="text-emerald-400">${vah.toFixed(2)}</span>  dPOC: <span class="text-yellow-300">${poc.toFixed(2)}</span>  dVAL: <span class="text-rose-400">${val.toFixed(2)}</span></div>`;
-                    tip.style.left = Math.min(window.innerWidth - 290, crosshairState.clientX + 16) + 'px';
+                    tip.style.left = Math.min(window.innerWidth - 340, crosshairState.clientX + 16) + 'px';
                     tip.style.top = Math.max(12, crosshairState.clientY - 76) + 'px';
                     tip.classList.remove('hidden');
                 }
