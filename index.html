@@ -589,9 +589,17 @@
                 <label class="flex items-center gap-1 cursor-pointer text-fuchsia-300">
                     <input type="checkbox" id="ind_cam_h5l5" onchange="renderDevelopingVaChart()" class="accent-fuchsia-400"> Cam H5/L5
                 </label>
+                <label class="flex items-center gap-1 cursor-pointer text-lime-300">
+                    <input type="checkbox" id="ind_breakouts" checked onchange="renderDevelopingVaChart()" class="accent-lime-500"> Breakouts (O/C)
+                </label>
                 <label class="flex items-center gap-1 cursor-pointer text-slate-300">
                     <input type="checkbox" id="ind_autoscale_cam" onchange="renderDevelopingVaChart()" class="accent-orange-500"> Include Cam in Y-Scale
                 </label>
+            </div>
+
+            <div id="chartHoverHud" class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/90 border border-slate-700/80 rounded-lg px-3 py-2 text-[11px] font-mono text-slate-200">
+                <span id="hudCandleInfo" class="text-slate-400">Hover over chart for OHLC, Candle % Chg, vs T-1 %, and dVA levels.</span>
+                <span id="hudCrosshairInfo" class="text-orange-300">Cursor: --</span>
             </div>
 
             <div id="chartModalStatus" class="text-xs font-mono text-slate-400">Ready.</div>
@@ -600,7 +608,8 @@
             </div>
 
             <div class="border border-slate-800 rounded-lg bg-slate-950 overflow-hidden relative">
-                <canvas id="mpPopoutCanvas" width="1160" height="500" class="w-full h-[460px] block"></canvas>
+                <canvas id="mpPopoutCanvas" width="1160" height="500" class="w-full h-[460px] block cursor-crosshair"></canvas>
+                <div id="chartFloatingTooltip" class="pointer-events-none hidden fixed z-[60] bg-slate-950/95 border border-orange-500/60 rounded-lg px-3 py-2 text-[11px] font-mono text-slate-100 shadow-2xl space-y-0.5"></div>
             </div>
             <div id="chartModalMigrations" class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2">
                 POC Migrations: --
@@ -1891,6 +1900,8 @@ Response: ${JSON.stringify(data, null, 2)}`);
         let activeChartSymbol = '';
         let activeChartDate = '';
         let cachedDevVaChartData = null;
+        let chartLayoutMeta = null;
+        let crosshairState = { active: false, x: 0, y: 0, idx: -1, clientX: 0, clientY: 0 };
 
         function openProfileChartModal(symbol, tradeDateStr) {
             activeChartSymbol = String(symbol || '').trim().toUpperCase();
@@ -1898,13 +1909,26 @@ Response: ${JSON.stringify(data, null, 2)}`);
             const modal = document.getElementById('profileChartModal');
             const title = document.getElementById('chartModalTitle');
             if (title) title.textContent = `Developing Profile & Camarilla Chart — ${activeChartSymbol} (${activeChartDate})`;
+            crosshairState.active = false;
+            hideChartTooltip();
             if (modal) modal.classList.remove('hidden');
             fetchDevelopingVaChart();
         }
 
         function closeProfileChartModal() {
             const modal = document.getElementById('profileChartModal');
+            crosshairState.active = false;
+            hideChartTooltip();
             if (modal) modal.classList.add('hidden');
+        }
+
+        function hideChartTooltip() {
+            const tip = document.getElementById('chartFloatingTooltip');
+            if (tip) tip.classList.add('hidden');
+            const hudC = document.getElementById('hudCandleInfo');
+            const hudX = document.getElementById('hudCrosshairInfo');
+            if (hudC) hudC.textContent = 'Hover over chart for OHLC, Candle % Chg, vs T-1 %, and dVA levels.';
+            if (hudX) hudX.textContent = 'Cursor: --';
         }
 
         async function fetchDevelopingVaChart() {
@@ -1931,15 +1955,23 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 const cam = pva.camarilla || {};
                 if (camStrip) {
                     camStrip.textContent =
-                        `T-1 VA: VAH ${Number(pva.vah||0).toFixed(2)} | POC ${Number(pva.poc||0).toFixed(2)} | VAL ${Number(pva.val||0).toFixed(2)}  ||  ` +
+                        `T-1 VA: VAH ${Number(pva.vah||0).toFixed(2)} | POC ${Number(pva.poc||0).toFixed(2)} | VAL ${Number(pva.val||0).toFixed(2)} | Close ${Number(pva.prev_close||0).toFixed(2)}  ||  ` +
                         `Camarilla (${pva.cam_tag || '-'}): H5 ${Number(cam.h5||0).toFixed(2)} | H4 ${Number(cam.h4||0).toFixed(2)} | H3 ${Number(cam.h3||0).toFixed(2)} | L3 ${Number(cam.l3||0).toFixed(2)} | L4 ${Number(cam.l4||0).toFixed(2)} | L5 ${Number(cam.l5||0).toFixed(2)}`;
                 }
 
+                const bars = data.bars || [];
+                const brkCount = bars.filter(b => {
+                    const o = Number(b.open), c = Number(b.close), vah = Number(b.dev_vah), val = Number(b.dev_val);
+                    return (o > vah && c > vah) || (o < val && c < val);
+                }).length;
+
                 const migs = data.migrations || [];
                 if (migStrip) {
-                    migStrip.textContent = migs.length
-                        ? `POC Migrations (${migs.length}): ` + migs.map(m => `${m.time_ist} ${m.direction} (${m.from_poc}->${m.to_poc})`).join(' | ')
-                        : 'POC Migrations: None detected.';
+                    migStrip.textContent =
+                        `Breakouts (O/C): ${brkCount}  |  ` +
+                        (migs.length
+                            ? `POC Migrations (${migs.length}): ` + migs.map(m => `${m.time_ist} ${m.direction} (${m.from_poc}->${m.to_poc})`).join(' | ')
+                            : 'POC Migrations: None detected.');
                 }
 
                 if (status) status.textContent = `Loaded ${data.bar_count || 0} bars for ${data.symbol || activeChartSymbol} on ${data.trade_date} (T-1: ${data.prev_trading_date}).`;
@@ -1956,7 +1988,42 @@ Response: ${JSON.stringify(data, null, 2)}`);
             return el ? Boolean(el.checked) : fallback;
         }
 
+        function initChartCrosshairListeners() {
+            const canvas = document.getElementById('mpPopoutCanvas');
+            if (!canvas || canvas.dataset.crosshairBound === '1') return;
+            canvas.dataset.crosshairBound = '1';
+
+            canvas.addEventListener('mousemove', e => {
+                if (!chartLayoutMeta || !cachedDevVaChartData?.bars?.length) return;
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / Math.max(1, rect.width);
+                const scaleY = canvas.height / Math.max(1, rect.height);
+                const cx = (e.clientX - rect.left) * scaleX;
+                const cy = (e.clientY - rect.top) * scaleY;
+
+                const { padL, padR, padT, padB, stepX, bars } = chartLayoutMeta;
+                const w = canvas.width, h = canvas.height;
+                if (cx < padL || cx > w - padR || cy < padT || cy > h - padB) {
+                    crosshairState.active = false;
+                    hideChartTooltip();
+                    renderDevelopingVaChart();
+                    return;
+                }
+
+                const idx = Math.max(0, Math.min(bars.length - 1, Math.floor((cx - padL) / stepX)));
+                crosshairState = { active: true, x: cx, y: cy, idx, clientX: e.clientX, clientY: e.clientY };
+                renderDevelopingVaChart();
+            });
+
+            canvas.addEventListener('mouseleave', () => {
+                crosshairState.active = false;
+                hideChartTooltip();
+                renderDevelopingVaChart();
+            });
+        }
+
         function renderDevelopingVaChart() {
+            initChartCrosshairListeners();
             const canvas = document.getElementById('mpPopoutCanvas');
             if (!canvas) return;
             const ctx = canvas.getContext('2d');
@@ -1984,9 +2051,10 @@ Response: ${JSON.stringify(data, null, 2)}`);
             const showCamH3L3 = isIndChecked('ind_cam_h3l3');
             const showCamH4L4 = isIndChecked('ind_cam_h4l4');
             const showCamH5L5 = isIndChecked('ind_cam_h5l5', false);
+            const showBreakouts = isIndChecked('ind_breakouts');
             const includeCamScale = isIndChecked('ind_autoscale_cam', false);
 
-            const padL = 68, padR = 24, padT = 22, padB = 36;
+            const padL = 72, padR = 24, padT = 24, padB = 38;
             const plotW = w - padL - padR, plotH = h - padT - padB;
 
             const prices = [];
@@ -2009,9 +2077,13 @@ Response: ${JSON.stringify(data, null, 2)}`);
             const minP = Math.min(...prices), maxP = Math.max(...prices);
             const span = Math.max(0.01, maxP - minP);
             const yOf = p => padT + ((maxP - Number(p)) / span) * plotH;
+            const priceOf = y => maxP - ((Number(y) - padT) / Math.max(1, plotH)) * span;
             const stepX = plotW / Math.max(1, bars.length);
             const xOf = i => padL + (i + 0.5) * stepX;
 
+            chartLayoutMeta = { padL, padR, padT, padB, stepX, bars, yOf, priceOf, xOf };
+
+            // Grid
             ctx.strokeStyle = '#1e293b';
             ctx.lineWidth = 1;
             ctx.font = '11px monospace';
@@ -2022,6 +2094,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 ctx.fillText((maxP - (g / 5) * span).toFixed(1), 6, gy + 4);
             }
 
+            // Developing VAH Green Band & VAL Red Band (shaded from POC)
             const drawBand = (upperKey, lowerKey, fillRgba, strokeColor) => {
                 ctx.save();
                 ctx.beginPath();
@@ -2054,6 +2127,22 @@ Response: ${JSON.stringify(data, null, 2)}`);
             if (showDevVah) drawBand('dev_vah', 'dev_poc', 'rgba(16, 185, 129, 0.16)', '#10b981');
             if (showDevVal) drawBand('dev_poc', 'dev_val', 'rgba(244, 63, 94, 0.16)', '#f43f5e');
 
+            // Explicit dVAL stepped line (fix for missing lower boundary stroke)
+            if (showDevVal) {
+                ctx.save();
+                ctx.strokeStyle = '#fb7185';
+                ctx.lineWidth = 1.7;
+                ctx.beginPath();
+                bars.forEach((b, i) => {
+                    const x = xOf(i), y = yOf(b.dev_val);
+                    if (i === 0) ctx.moveTo(x, y);
+                    else { ctx.lineTo(x, yOf(bars[i - 1].dev_val)); ctx.lineTo(x, y); }
+                });
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Horizontal straight dotted lines: T-1 VA & Camarilla
             const drawHLine = (val, color, dash, label) => {
                 const num = Number(val);
                 if (!num) return;
@@ -2070,7 +2159,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
             };
 
             if (showPrevVah) drawHLine(pva.vah, '#f59e0b', [2, 4], 'T-1 VAH');
-            if (showPrevPoc) drawHLine(pva.poc, '#facc15', [2, 4], 'T-1 POC');
+            if (showPrevPoc) drawHLine(pva.poc, '#fde047', [2, 4], 'T-1 POC');
             if (showPrevVal) drawHLine(pva.val, '#fb923c', [2, 4], 'T-1 VAL');
 
             if (showCamH3L3) {
@@ -2086,6 +2175,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 drawHLine(cam.l5, '#e879f9', [10, 4], 'L5');
             }
 
+            // Candlesticks + Open/Close Breakout Markers
             if (showCandles) {
                 const bodyW = Math.max(2, Math.min(10, stepX * 0.62));
                 bars.forEach((b, i) => {
@@ -2101,9 +2191,33 @@ Response: ${JSON.stringify(data, null, 2)}`);
                         ctx.fillStyle = '#64748b';
                         ctx.fillText(b.time_ist, cx - 14, h - 12);
                     }
+
+                    if (showBreakouts) {
+                        const vah = Number(b.dev_vah), val = Number(b.dev_val);
+                        if (o > vah && c > vah) {
+                            const ty = yOf(hi) - 7;
+                            ctx.fillStyle = '#34d399';
+                            ctx.beginPath();
+                            ctx.moveTo(cx, ty - 6);
+                            ctx.lineTo(cx - 4.5, ty + 2);
+                            ctx.lineTo(cx + 4.5, ty + 2);
+                            ctx.closePath();
+                            ctx.fill();
+                        } else if (o < val && c < val) {
+                            const by = yOf(lo) + 7;
+                            ctx.fillStyle = '#fb7185';
+                            ctx.beginPath();
+                            ctx.moveTo(cx, by + 6);
+                            ctx.lineTo(cx - 4.5, by - 2);
+                            ctx.lineTo(cx + 4.5, by - 2);
+                            ctx.closePath();
+                            ctx.fill();
+                        }
+                    }
                 });
             }
 
+            // Developing POC Yellow stepped line
             if (showDevPoc) {
                 ctx.save();
                 ctx.strokeStyle = '#facc15';
@@ -2116,6 +2230,82 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 });
                 ctx.stroke();
                 ctx.restore();
+            }
+
+            // TradingView / Pine Script-style Mouse Plus Crosshair
+            if (crosshairState.active && crosshairState.idx >= 0 && crosshairState.idx < bars.length) {
+                const b = bars[crosshairState.idx];
+                const snapX = xOf(crosshairState.idx);
+                const curY = crosshairState.y;
+                const curPrice = priceOf(curY);
+
+                ctx.save();
+                ctx.setLineDash([4, 4]);
+                ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+                ctx.lineWidth = 1;
+                // Vertical line snapped to candle center
+                ctx.beginPath(); ctx.moveTo(snapX, padT); ctx.lineTo(snapX, h - padB); ctx.stroke();
+                // Horizontal line at mouse Y
+                ctx.beginPath(); ctx.moveTo(padL, curY); ctx.lineTo(w - padR, curY); ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Highlight dots on dVAH, dPOC, dVAL at hovered candle
+                const dots = [
+                    { show: showDevVah, val: b.dev_vah, color: '#10b981' },
+                    { show: showDevPoc, val: b.dev_poc, color: '#facc15' },
+                    { show: showDevVal, val: b.dev_val, color: '#fb7185' }
+                ];
+                dots.forEach(d => {
+                    if (!d.show) return;
+                    const dy = yOf(d.val);
+                    ctx.fillStyle = d.color;
+                    ctx.beginPath(); ctx.arc(snapX, dy, 4, 0, Math.PI * 2); ctx.fill();
+                });
+
+                // Y-axis price pill
+                const pTxt = curPrice.toFixed(2);
+                ctx.fillStyle = '#ea580c';
+                ctx.fillRect(2, curY - 10, padL - 6, 20);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 11px monospace';
+                ctx.fillText(pTxt, 8, curY + 4);
+
+                // X-axis time pill
+                const tTxt = b.time_ist;
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(snapX - 24, h - padB + 2, 48, 18);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillText(tTxt, snapX - 18, h - padB + 15);
+                ctx.restore();
+
+                const o = Number(b.open), hi = Number(b.high), lo = Number(b.low), c = Number(b.close);
+                const candlePct = o ? ((c - o) / o) * 100.0 : 0.0;
+                const prevClose = Number(pva.prev_close || 0);
+                const vsPrevPct = prevClose ? ((c - prevClose) / prevClose) * 100.0 : 0.0;
+                const vah = Number(b.dev_vah), val = Number(b.dev_val), poc = Number(b.dev_poc);
+                const brkState = (o > vah && c > vah) ? 'BREAK_VAH' : ((o < val && c < val) ? 'BREAK_VAL' : 'INSIDE');
+
+                const hudC = document.getElementById('hudCandleInfo');
+                const hudX = document.getElementById('hudCrosshairInfo');
+                if (hudC) {
+                    hudC.textContent =
+                        `${b.time_ist} | O ${o.toFixed(2)} H ${hi.toFixed(2)} L ${lo.toFixed(2)} C ${c.toFixed(2)} ` +
+                        `(${candlePct >= 0 ? '+' : ''}${candlePct.toFixed(2)}%) | vs T-1: ${vsPrevPct >= 0 ? '+' : ''}${vsPrevPct.toFixed(2)}% | ` +
+                        `dVAH ${vah.toFixed(2)} dPOC ${poc.toFixed(2)} dVAL ${val.toFixed(2)} [${brkState}]`;
+                }
+                if (hudX) hudX.textContent = `Cursor: ${curPrice.toFixed(2)}`;
+
+                const tip = document.getElementById('chartFloatingTooltip');
+                if (tip) {
+                    tip.innerHTML =
+                        `<div class="font-bold text-orange-300">${b.time_ist} IST • <span class="text-slate-200">${brkState}</span></div>` +
+                        `<div>O: <span class="text-slate-100">${o.toFixed(2)}</span>  H: <span class="text-emerald-300">${hi.toFixed(2)}</span>  L: <span class="text-rose-300">${lo.toFixed(2)}</span>  C: <span class="text-slate-100">${c.toFixed(2)}</span></div>` +
+                        `<div>Candle %: <span class="${candlePct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${candlePct >= 0 ? '+' : ''}${candlePct.toFixed(2)}%</span>  |  vs T-1: <span class="${vsPrevPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${vsPrevPct >= 0 ? '+' : ''}${vsPrevPct.toFixed(2)}%</span></div>` +
+                        `<div>dVAH: <span class="text-emerald-400">${vah.toFixed(2)}</span>  dPOC: <span class="text-yellow-300">${poc.toFixed(2)}</span>  dVAL: <span class="text-rose-400">${val.toFixed(2)}</span></div>`;
+                    tip.style.left = Math.min(window.innerWidth - 290, crosshairState.clientX + 16) + 'px';
+                    tip.style.top = Math.max(12, crosshairState.clientY - 76) + 'px';
+                    tip.classList.remove('hidden');
+                }
             }
         }
 
