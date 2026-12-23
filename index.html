@@ -556,7 +556,7 @@
         <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-6xl p-4 sm:p-5 space-y-3 shadow-2xl max-h-[95vh] overflow-y-auto">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                 <div>
-                    <h3 id="chartModalTitle" class="text-base font-bold text-orange-400">Developing Profile &amp; Camarilla Chart</h3>
+                    <h3 id="chartModalTitle" class="text-base font-bold text-orange-400">Chart</h3>
                     <p id="chartModalSubtitle" class="text-[11px] font-mono text-slate-400">T-1 VAH/POC/VAL (dotted) • dVAH (green band) • dVAL (red band) • dPOC (yellow) • Cam H3-L5</p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -2057,7 +2057,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
             activeChartDate = String(tradeDateStr || '').trim();
             const modal = document.getElementById('profileChartModal');
             const title = document.getElementById('chartModalTitle');
-            if (title) title.textContent = `Developing Profile & Camarilla Chart — ${activeChartSymbol} (${activeChartDate})`;
+            if (title) title.innerHTML = `Chart — <span class="text-cyan-300 font-mono bg-cyan-950/70 border border-cyan-700/60 px-2 py-0.5 rounded">${escapeHtml(activeChartSymbol)}</span> <span class="text-slate-300 font-mono text-sm">(${escapeHtml(activeChartDate)})</span>`;
             crosshairState.active = false;
             hideChartTooltip();
             if (modal) modal.classList.remove('hidden');
