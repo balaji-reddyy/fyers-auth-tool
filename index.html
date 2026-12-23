@@ -402,10 +402,10 @@
                     </div>
                 </div>
 
-                <!-- Loaded Symbol Search & Camarilla Tag Filter Bar -->
-                <div class="grid grid-cols-1 sm:grid-cols-8 gap-2 pt-2 border-t border-slate-800">
+                <!-- Loaded Symbol Search, Camarilla Tag & dVA Breach Filter Bar -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-slate-800">
                     <div class="sm:col-span-3">
-                        <input type="text" id="vaSymbolSearchInput" placeholder="Search symbol (e.g. RELIANCE, SBIN)..." onkeydown="if(event.key === 'Enter') searchVaLoadedSymbol()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono uppercase text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                        <input type="text" id="vaSymbolSearchInput" placeholder="Search symbol (e.g. RELIANCE)..." onkeydown="if(event.key === 'Enter') searchVaLoadedSymbol()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono uppercase text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
                     </div>
                     <div class="sm:col-span-3">
                         <select id="vaCamTagFilter" onchange="applyVaBucketView()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-orange-300 focus:ring-2 focus:ring-orange-500 outline-none">
@@ -419,13 +419,25 @@
                             <option value="Below_L5">Below_L5 (Close &lt; L5)</option>
                         </select>
                     </div>
-                    <div>
-                        <button type="button" id="btnSearchVaSymbol" onclick="searchVaLoadedSymbol()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
-                            Search
+                    <div class="sm:col-span-3">
+                        <select id="vaDvaBreachFilter" onchange="onDvaBreachFilterChange()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-emerald-300 focus:ring-2 focus:ring-orange-500 outline-none">
+                            <option value="ALL">dVA Breach: All Stocks</option>
+                            <option value="ANY">dVAH or dVAL Breach (Any)</option>
+                            <option value="DVAH_ONLY">dVAH Breach Only (&#9650;)</option>
+                            <option value="DVAL_ONLY">dVAL Breach Only (&#9660;)</option>
+                            <option value="BOTH">Both dVAH &amp; dVAL (&#9650;&#9660;)</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-1">
+                        <button type="button" id="btnSearchVaSymbol" onclick="searchVaLoadedSymbol()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-1.5 px-2 rounded text-xs font-semibold transition shadow">
+                            Go
                         </button>
                     </div>
-                    <div>
-                        <button type="button" id="btnClearVaSearch" onclick="clearVaSymbolSearch()" class="w-full bg-slate-700 hover:bg-slate-600 py-1.5 px-3 rounded text-xs font-semibold text-slate-200 transition">
+                    <div class="sm:col-span-2 flex gap-1">
+                        <button type="button" id="btnStopDvaScan" onclick="stopDvaBreachScan()" class="hidden w-full bg-rose-700 hover:bg-rose-600 py-1.5 px-2 rounded text-xs font-semibold text-white transition">
+                            Stop
+                        </button>
+                        <button type="button" id="btnClearVaSearch" onclick="clearVaSymbolSearch()" class="w-full bg-slate-700 hover:bg-slate-600 py-1.5 px-2 rounded text-xs font-semibold text-slate-200 transition">
                             Reset
                         </button>
                     </div>
@@ -741,6 +753,101 @@
         }
 
         let cachedVaBucketsData = null;
+        let cachedDvaBreachesMap = {};
+        let cachedDvaBreachesDate = '';
+        let dvaScanRunning = false;
+        let dvaScanAbortRequested = false;
+
+        function stopDvaBreachScan() {
+            dvaScanAbortRequested = true;
+            const stopBtn = document.getElementById('btnStopDvaScan');
+            if (stopBtn) stopBtn.disabled = true;
+        }
+
+        async function onDvaBreachFilterChange() {
+            const dvaFilter = (document.getElementById('vaDvaBreachFilter')?.value || 'ALL').trim();
+            if (dvaFilter === 'ALL') {
+                applyVaBucketView();
+                return;
+            }
+            if (!cachedVaBucketsData) {
+                await fetchVaOpenBuckets();
+            }
+            const targetDate = cachedVaBucketsData?.trade_date || formatDateToDDMMYYYY(document.getElementById('vaTradeDateInput')?.value || '');
+            if (!targetDate) return;
+
+            if (cachedDvaBreachesDate !== targetDate) {
+                cachedDvaBreachesMap = {};
+                cachedDvaBreachesDate = targetDate;
+            }
+            applyVaBucketView();
+            await scanDvaBreachesForDate(targetDate);
+        }
+
+        async function scanDvaBreachesForDate(tradeDate) {
+            if (dvaScanRunning || !tradeDate) return;
+            dvaScanRunning = true;
+            dvaScanAbortRequested = false;
+
+            const statusMsg = document.getElementById('vaStatusMsg');
+            const progressBar = document.getElementById('vaProgressBar');
+            const stopBtn = document.getElementById('btnStopDvaScan');
+            const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+
+            if (progressBar) progressBar.classList.remove('hidden');
+            if (stopBtn) {
+                stopBtn.classList.remove('hidden');
+                stopBtn.disabled = false;
+            }
+
+            try {
+                let batchNum = 0;
+                while (!dvaScanAbortRequested) {
+                    batchNum += 1;
+                    if (statusMsg) {
+                        const curDone = Object.keys(cachedDvaBreachesMap).length;
+                        statusMsg.textContent = `Scanning S3 & backfilling footprint (batch #${batchNum}, size 40) for ${tradeDate}... (${curDone} symbols checked)`;
+                    }
+
+                    let url = `${PROFILES_API_URL}?req_type=dva_breach_scan&trade_date=${encodeURIComponent(tradeDate)}&va_pct=0.70`;
+                    if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+
+                    const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                    const data = await resp.json();
+
+                    if (cachedDvaBreachesDate !== tradeDate) {
+                        cachedDvaBreachesMap = {};
+                        cachedDvaBreachesDate = tradeDate;
+                    }
+                    Object.assign(cachedDvaBreachesMap, data.breaches_by_symbol || {});
+
+                    applyVaBucketView();
+
+                    const bm = data.batch_meta || {};
+                    const rem = Number(bm.deferred_remaining || 0);
+                    const evalTot = Number(bm.evaluated_total || Object.keys(cachedDvaBreachesMap).length);
+                    const uniTot = Number(bm.total_universe_count || 0);
+
+                    if (rem <= 0 || Number(bm.fetched_now || 0) === 0) {
+                        break;
+                    }
+                    if (statusMsg) {
+                        statusMsg.textContent = `S3 Footprint Scan: ${evalTot} / ${uniTot} evaluated (${rem} remaining)...`;
+                    }
+                }
+            } catch (err) {
+                if (statusMsg) statusMsg.textContent = `dVA breach scan error: ${err.message}`;
+            } finally {
+                dvaScanRunning = false;
+                if (progressBar) progressBar.classList.add('hidden');
+                if (stopBtn) {
+                    stopBtn.classList.add('hidden');
+                    stopBtn.disabled = false;
+                }
+                applyVaBucketView();
+            }
+        }
 
         const vaBucketSortState = {
             above: { field: 'pct', dir: 'desc' },
@@ -844,6 +951,8 @@
             const rawQuery = (document.getElementById('vaSymbolSearchInput')?.value || '').trim().toUpperCase();
             const cleanQuery = rawQuery.replace(/^NSE:/, '').replace(/-EQ$/, '');
             const camFilter = (document.getElementById('vaCamTagFilter')?.value || 'ALL').trim();
+            const dvaFilter = (document.getElementById('vaDvaBreachFilter')?.value || 'ALL').trim();
+            const useDvaMap = (cachedDvaBreachesDate === cachedVaBucketsData.trade_date) ? cachedDvaBreachesMap : {};
 
             const allAbove = cachedVaBucketsData.buckets?.above_vah || [];
             const allBelow = cachedVaBucketsData.buckets?.below_val || [];
@@ -857,6 +966,17 @@
                 }
                 if (camFilter && camFilter !== 'ALL') {
                     if (String(r.cam_tag || '') !== camFilter) return false;
+                }
+                if (dvaFilter && dvaFilter !== 'ALL') {
+                    const fullSym = String(r.symbol || '').toUpperCase();
+                    const brk = useDvaMap[fullSym];
+                    if (!brk) return false;
+                    const hasVah = Boolean(brk.dvah);
+                    const hasVal = Boolean(brk.dval);
+                    if (dvaFilter === 'ANY' && !(hasVah || hasVal)) return false;
+                    if (dvaFilter === 'DVAH_ONLY' && !(hasVah && !hasVal)) return false;
+                    if (dvaFilter === 'DVAL_ONLY' && !(hasVal && !hasVah)) return false;
+                    if (dvaFilter === 'BOTH' && !(hasVah && hasVal)) return false;
                 }
                 return true;
             };
@@ -875,19 +995,23 @@
             renderVaBucketRows('vaBucketBelowBody', filtBelow);
             renderVaBucketRows('vaBucketBetweenBody', filtBetween);
 
-            const hasFilter = Boolean(cleanQuery) || (camFilter && camFilter !== 'ALL');
-            if (statusMsg && hasFilter) {
+            const hasFilter = Boolean(cleanQuery) || (camFilter && camFilter !== 'ALL') || (dvaFilter && dvaFilter !== 'ALL');
+            if (statusMsg && hasFilter && !dvaScanRunning) {
                 const totalMatches = filtAbove.length + filtBelow.length + filtBetween.length;
                 const descParts = [];
                 if (cleanQuery) descParts.push(`Symbol='${cleanQuery}'`);
                 if (camFilter && camFilter !== 'ALL') descParts.push(`CamTag='${camFilter}'`);
+                if (dvaFilter && dvaFilter !== 'ALL') {
+                    const checkedCnt = Object.keys(useDvaMap).length;
+                    descParts.push(`dVA='${dvaFilter}' (S3 scanned: ${checkedCnt})`);
+                }
                 const filterDesc = descParts.join(' & ');
                 if (totalMatches === 0) {
                     statusMsg.textContent = `Filter (${filterDesc}): 0 matching stocks in loaded data for ${cachedVaBucketsData.trade_date}.`;
                 } else {
                     statusMsg.textContent = `Filter (${filterDesc}): Showing ${totalMatches} matching stock(s) for ${cachedVaBucketsData.trade_date}.`;
                 }
-            } else if (statusMsg && !hasFilter) {
+            } else if (statusMsg && !hasFilter && !dvaScanRunning) {
                 const bm = cachedVaBucketsData.batch_meta || {};
                 statusMsg.textContent = `Completed ${cachedVaBucketsData.trade_date} against T-1 (${cachedVaBucketsData.prev_trading_date}). Deferred remaining: ${bm.deferred_remaining || 0}.`;
             }
@@ -903,10 +1027,13 @@
         }
 
         function clearVaSymbolSearch() {
+            dvaScanAbortRequested = true;
             const inputEl = document.getElementById('vaSymbolSearchInput');
             const camEl = document.getElementById('vaCamTagFilter');
+            const dvaEl = document.getElementById('vaDvaBreachFilter');
             if (inputEl) inputEl.value = '';
             if (camEl) camEl.value = 'ALL';
+            if (dvaEl) dvaEl.value = 'ALL';
             if (!cachedVaBucketsData) return;
             applyVaBucketView();
         }
@@ -926,10 +1053,21 @@
                 const camTag = String(r.cam_tag || '-');
                 const camBadgeClass = getCamTagBadgeClass(camTag);
                 const cleanSym = (r.symbol || '').replace(/^NSE:/, '').replace(/-EQ$/, '');
+                const fullSym = String(r.symbol || '').toUpperCase();
+                const brk = (cachedDvaBreachesDate === cachedVaBucketsData?.trade_date) ? cachedDvaBreachesMap[fullSym] : null;
+                let dvaBadges = '';
+                if (brk) {
+                    if (brk.dvah) {
+                        dvaBadges += `<span class="ml-1 px-1 py-0.2 rounded text-[9px] font-mono bg-emerald-950/90 text-emerald-300 border border-emerald-600/60" title="First dVAH O/C breach at ${escapeHtml(brk.dvah_time || '')} IST">&#9650;${escapeHtml(brk.dvah_time || '')}</span>`;
+                    }
+                    if (brk.dval) {
+                        dvaBadges += `<span class="ml-1 px-1 py-0.2 rounded text-[9px] font-mono bg-rose-950/90 text-rose-300 border border-rose-600/60" title="First dVAL O/C breach at ${escapeHtml(brk.dval_time || '')} IST">&#9660;${escapeHtml(brk.dval_time || '')}</span>`;
+                    }
+                }
                 const chartDate = cachedVaBucketsData?.trade_date || formatDateToDDMMYYYY(document.getElementById('vaTradeDateInput')?.value || '');
                 return `
                     <tr class="hover:bg-slate-800/50">
-                        <td class="px-2.5 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml(cleanSym)}${cacheTag}</td>
+                        <td class="px-2.5 py-2 font-bold text-orange-300 whitespace-nowrap">${escapeHtml(cleanSym)}${cacheTag}${dvaBadges}</td>
                         <td class="px-2.5 py-2 font-mono text-right font-semibold ${pctClass} whitespace-nowrap">${sign}${pct.toFixed(2)}%</td>
                         <td class="px-2.5 py-2 font-mono text-right text-slate-200 whitespace-nowrap">${Number(r.first_5m_close || 0).toFixed(2)}</td>
                         <td class="px-2.5 py-2 font-mono text-right text-slate-400 whitespace-nowrap">${Number(r.prev_vah || 0).toFixed(2)} / ${Number(r.prev_poc || 0).toFixed(2)} / ${Number(r.prev_val || 0).toFixed(2)}</td>
@@ -988,8 +1126,16 @@
                 applyVaBucketView();
 
                 const activeSearch = (document.getElementById('vaSymbolSearchInput')?.value || '').trim();
-                if (statusMsg && !activeSearch) {
+                const activeDva = (document.getElementById('vaDvaBreachFilter')?.value || 'ALL').trim();
+                if (statusMsg && !activeSearch && activeDva === 'ALL') {
                     statusMsg.textContent = `Completed ${tradeDate} against T-1 (${data.prev_trading_date}). Deferred remaining: ${bm.deferred_remaining || 0}.`;
+                }
+                if (activeDva !== 'ALL') {
+                    if (cachedDvaBreachesDate !== data.trade_date) {
+                        cachedDvaBreachesMap = {};
+                        cachedDvaBreachesDate = data.trade_date;
+                    }
+                    scanDvaBreachesForDate(data.trade_date);
                 }
             } catch (err) {
                 if (statusMsg) statusMsg.textContent = `Value Area analysis error: ${err.message}`;
@@ -2097,8 +2243,8 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 ctx.fillText((maxP - (g / 5) * span).toFixed(1), 6, gy + 4);
             }
 
-            // Developing VAH Green Band & VAL Red Band (shaded from POC)
-            const drawBand = (upperKey, lowerKey, fillRgba, strokeColor) => {
+            // Developing VAH Green Band & VAL Red Band (shaded from POC; stroke only outer dVAH/dVAL boundary so dPOC stays strictly yellow)
+            const drawBand = (upperKey, lowerKey, fillRgba, strokeColor, strokeKey) => {
                 ctx.save();
                 ctx.beginPath();
                 bars.forEach((b, i) => {
@@ -2115,35 +2261,22 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 ctx.fillStyle = fillRgba;
                 ctx.fill();
 
-                ctx.beginPath();
-                bars.forEach((b, i) => {
-                    const x = xOf(i), y = yOf(b[upperKey]);
-                    if (i === 0) ctx.moveTo(x, y);
-                    else { ctx.lineTo(x, yOf(bars[i - 1][upperKey])); ctx.lineTo(x, y); }
-                });
-                ctx.strokeStyle = strokeColor;
-                ctx.lineWidth = 1.6;
-                ctx.stroke();
+                if (strokeKey) {
+                    ctx.beginPath();
+                    bars.forEach((b, i) => {
+                        const x = xOf(i), y = yOf(b[strokeKey]);
+                        if (i === 0) ctx.moveTo(x, y);
+                        else { ctx.lineTo(x, yOf(bars[i - 1][strokeKey])); ctx.lineTo(x, y); }
+                    });
+                    ctx.strokeStyle = strokeColor;
+                    ctx.lineWidth = 1.65;
+                    ctx.stroke();
+                }
                 ctx.restore();
             };
 
-            if (showDevVah) drawBand('dev_vah', 'dev_poc', 'rgba(16, 185, 129, 0.16)', '#10b981');
-            if (showDevVal) drawBand('dev_poc', 'dev_val', 'rgba(244, 63, 94, 0.16)', '#f43f5e');
-
-            // Explicit dVAL stepped line (fix for missing lower boundary stroke)
-            if (showDevVal) {
-                ctx.save();
-                ctx.strokeStyle = '#fb7185';
-                ctx.lineWidth = 1.7;
-                ctx.beginPath();
-                bars.forEach((b, i) => {
-                    const x = xOf(i), y = yOf(b.dev_val);
-                    if (i === 0) ctx.moveTo(x, y);
-                    else { ctx.lineTo(x, yOf(bars[i - 1].dev_val)); ctx.lineTo(x, y); }
-                });
-                ctx.stroke();
-                ctx.restore();
-            }
+            if (showDevVah) drawBand('dev_vah', 'dev_poc', 'rgba(16, 185, 129, 0.16)', '#10b981', 'dev_vah');
+            if (showDevVal) drawBand('dev_poc', 'dev_val', 'rgba(244, 63, 94, 0.16)', '#fb7185', 'dev_val');
 
             // Horizontal straight dotted lines: T-1 VA & Camarilla
             const drawHLine = (val, color, dash, label) => {
