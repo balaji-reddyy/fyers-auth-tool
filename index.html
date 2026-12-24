@@ -551,6 +551,13 @@
         </div>
 
 
+
+        <!-- Portal Build Version Footer -->
+        <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.0.0</strong></span>
+            <span>Chart Sub-Panel: Buy/Sell Vol + CVD + Max Mode</span>
+        </footer>
+
     <!-- Developing Profile & Camarilla Pop-Out Chart Modal -->
     <div id="profileChartModal" class="fixed inset-0 bg-slate-950/90 flex items-center justify-center p-3 sm:p-6 z-50 hidden" onkeydown="if(event.key==='Escape') closeProfileChartModal()">
         <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-6xl p-4 sm:p-5 space-y-3 shadow-2xl max-h-[95vh] overflow-y-auto">
@@ -2215,38 +2222,36 @@ Response: ${JSON.stringify(data, null, 2)}`);
         }
 
         function initChartCrosshairListeners() {
-            const canvases = [document.getElementById('mpPopoutCanvas'), document.getElementById('mpVolumeCanvas')].filter(Boolean);
-            canvases.forEach(canvas => {
-                if (canvas.dataset.crosshairBound === '1') return;
-                canvas.dataset.crosshairBound = '1';
+            const canvas = document.getElementById('mpPopoutCanvas');
+            if (!canvas || canvas.dataset.crosshairBound === '1') return;
+            canvas.dataset.crosshairBound = '1';
 
-                canvas.addEventListener('mousemove', e => {
-                    if (!chartLayoutMeta || !cachedDevVaChartData?.bars?.length) return;
-                    const rect = canvas.getBoundingClientRect();
-                    const scaleX = canvas.width / Math.max(1, rect.width);
-                    const scaleY = canvas.height / Math.max(1, rect.height);
-                    const cx = (e.clientX - rect.left) * scaleX;
-                    const cy = (e.clientY - rect.top) * scaleY;
+            canvas.addEventListener('mousemove', e => {
+                if (!chartLayoutMeta || !cachedDevVaChartData?.bars?.length) return;
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / Math.max(1, rect.width);
+                const scaleY = canvas.height / Math.max(1, rect.height);
+                const cx = (e.clientX - rect.left) * scaleX;
+                const cy = (e.clientY - rect.top) * scaleY;
 
-                    const { padL, padR, stepX, bars } = chartLayoutMeta;
-                    const w = canvas.width;
-                    if (cx < padL || cx > w - padR) {
-                        crosshairState.active = false;
-                        hideChartTooltip();
-                        renderDevelopingVaChart();
-                        return;
-                    }
-
-                    const idx = Math.max(0, Math.min(bars.length - 1, Math.floor((cx - padL) / stepX)));
-                    crosshairState = { active: true, x: cx, y: cy, idx, clientX: e.clientX, clientY: e.clientY };
-                    renderDevelopingVaChart();
-                });
-
-                canvas.addEventListener('mouseleave', () => {
+                const { padL, padR, padT, padB, stepX, bars } = chartLayoutMeta;
+                const w = canvas.width, h = canvas.height;
+                if (cx < padL || cx > w - padR || cy < padT || cy > h - padB) {
                     crosshairState.active = false;
                     hideChartTooltip();
                     renderDevelopingVaChart();
-                });
+                    return;
+                }
+
+                const idx = Math.max(0, Math.min(bars.length - 1, Math.floor((cx - padL) / stepX)));
+                crosshairState = { active: true, x: cx, y: cy, idx, clientX: e.clientX, clientY: e.clientY };
+                renderDevelopingVaChart();
+            });
+
+            canvas.addEventListener('mouseleave', () => {
+                crosshairState.active = false;
+                hideChartTooltip();
+                renderDevelopingVaChart();
             });
         }
 
@@ -2520,11 +2525,8 @@ Response: ${JSON.stringify(data, null, 2)}`);
                         `<div>O: <span class="text-slate-100">${o.toFixed(2)}</span>  H: <span class="text-emerald-300">${hi.toFixed(2)}</span>  L: <span class="text-rose-300">${lo.toFixed(2)}</span>  C: <span class="text-slate-100">${c.toFixed(2)}</span></div>` +
                         `<div>Candle %: <span class="${candlePct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${candlePct >= 0 ? '+' : ''}${candlePct.toFixed(2)}%</span>  |  vs T-1: <span class="${vsPrevPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${vsPrevPct >= 0 ? '+' : ''}${vsPrevPct.toFixed(2)}%</span></div>` +
                         `<div>dVAH: <span class="text-emerald-400">${vah.toFixed(2)}</span>  dPOC: <span class="text-yellow-300">${poc.toFixed(2)}</span>  dVAL: <span class="text-rose-400">${val.toFixed(2)}</span></div>`;
-                    tip.innerHTML +=
-                        `<div>Buy: <span class="text-emerald-400">${Number(b.buy_volume || 0).toLocaleString('en-IN')} (${Number(b.buy_pct || 0).toFixed(1)}%)</span>  |  Sell: <span class="text-rose-400">${Number(b.sell_volume || 0).toLocaleString('en-IN')} (${Number(b.sell_pct || 0).toFixed(1)}%)</span></div>` +
-                        `<div>CVD: <span class="text-cyan-300">${Number(b.cum_delta || 0).toLocaleString('en-IN')}</span></div>`;
-                    tip.style.left = Math.min(window.innerWidth - 360, crosshairState.clientX + 16) + 'px';
-                    tip.style.top = Math.max(12, crosshairState.clientY - 92) + 'px';
+                    tip.style.left = Math.min(window.innerWidth - 340, crosshairState.clientX + 16) + 'px';
+                    tip.style.top = Math.max(12, crosshairState.clientY - 76) + 'px';
                     tip.classList.remove('hidden');
                 }
             }
