@@ -220,6 +220,10 @@
                             <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32">Reason</th>
                             <td class="px-3 py-2.5 text-slate-500">-</td>
                         </tr>
+                        <tr>
+                            <th class="sticky left-0 z-10 bg-slate-900 px-3 py-2.5 text-left font-semibold text-slate-300 border-r border-slate-700 w-32">Chart</th>
+                            <td class="px-3 py-2.5 text-slate-500">-</td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -554,7 +558,7 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.2.0</strong></span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.3.0</strong></span>
             <span>Chart Sub-Panel: Buy/Sell Vol + CVD + Max Mode</span>
         </footer>
 
@@ -1746,7 +1750,8 @@
                 { key: 'order_type', label: 'Side' },
                 { key: 'final_status', label: 'Status' },
                 { key: 'rejection_stage', label: 'Stage' },
-                { key: 'reason', label: 'Reason' }
+                { key: 'reason', label: 'Reason' },
+                { key: 'chart', label: 'Chart' }
             ];
 
             tbody.innerHTML = fields.map(field => {
@@ -1776,7 +1781,25 @@
                     if (field.key === 'rejection_stage') {
                         return `<td class="px-3 py-2.5 font-mono text-slate-300 border-r border-slate-800/80 min-w-[210px] align-top">${escapeHtml(item.rejection_stage || '-')}</td>`;
                     }
-                    return `<td class="px-3 py-2.5 text-slate-300 border-r border-slate-800/80 min-w-[210px] max-w-[280px] whitespace-normal break-words align-top">${escapeHtml(item.reason || '-')}</td>`;
+                    if (field.key === 'reason') {
+                        return `<td class="px-3 py-2.5 text-slate-300 border-r border-slate-800/80 min-w-[210px] max-w-[280px] whitespace-normal break-words align-top">${escapeHtml(item.reason || '-')}</td>`;
+                    }
+                    const rawSym = String(item.symbol || '').trim().toUpperCase();
+                    const cleanSym = rawSym.replace(/^NSE:/, '').replace(/-EQ$/, '');
+                    const entryDate = String(item.trade_date || formatDateToDDMMYYYY(document.getElementById('auditDateInput')?.value || '') || '').trim();
+                    if (!cleanSym || cleanSym === '-' || !entryDate) {
+                        return `<td class="px-3 py-2.5 text-slate-600 border-r border-slate-800/80 min-w-[210px] align-top">-</td>`;
+                    }
+                    return `<td class="px-3 py-2.5 border-r border-slate-800/80 min-w-[210px] align-top">
+                        <button type="button" onclick="openProfileChartModal('${escapeHtml(cleanSym)}', '${escapeHtml(entryDate)}')" title="Open Chart for ${escapeHtml(cleanSym)} (${escapeHtml(entryDate)})" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-800 hover:bg-orange-600 text-orange-300 hover:text-white border border-slate-700 text-[11px] font-mono font-semibold transition">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                                <polyline points="15 3 21 3 21 9"></polyline>
+                                <line x1="10" y1="14" x2="21" y2="3"></line>
+                            </svg>
+                            <span>Chart</span>
+                        </button>
+                    </td>`;
                 }).join('');
 
                 return `
@@ -1789,7 +1812,7 @@
         }
 
         function renderVerticalEmptyState(message, isError = false) {
-            const labels = ['Signal Time', 'Symbol', 'Strategy', 'Side', 'Status', 'Stage', 'Reason'];
+            const labels = ['Signal Time', 'Symbol', 'Strategy', 'Side', 'Status', 'Stage', 'Reason', 'Chart'];
             const textClass = isError ? 'text-red-400' : 'text-slate-400';
             return labels.map((label, idx) => `
                 <tr>
