@@ -558,7 +558,7 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.4.0</strong></span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.5.0</strong></span>
             <span>Chart Sub-Panel: Buy/Sell Vol + CVD + Max Mode</span>
         </footer>
 
@@ -644,7 +644,7 @@
                     <input type="checkbox" id="ind_breakouts" checked onchange="renderDevelopingVaChart()" class="accent-lime-500"> Breakouts (O/C)
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-cyan-300">
-                    <input type="checkbox" id="ind_cvd" checked onchange="renderDevelopingVaChart()" class="accent-cyan-400"> CVD (Cum Delta)
+                    <input type="checkbox" id="ind_cvd" checked onchange="renderDevelopingVaChart()" class="accent-cyan-400"> CVD % (Cum Delta)
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-slate-300">
                     <input type="checkbox" id="ind_autoscale_cam" onchange="renderDevelopingVaChart()" class="accent-orange-500"> Include Cam in Y-Scale
@@ -2282,6 +2282,17 @@ Response: ${JSON.stringify(data, null, 2)}`);
             renderDevelopingVaChart();
         }
 
+        function computeCvdPctSeries(bars) {
+            let runVol = 0;
+            return bars.map(b => {
+                const barSideVol = Number(b.buy_volume || 0) + Number(b.sell_volume || 0);
+                const barVol = barSideVol > 0 ? barSideVol : Number(b.volume || 0);
+                const cumVol = Number(b.cum_volume || 0) > 0 ? Number(b.cum_volume) : (runVol += barVol);
+                const cumDelta = Number(b.cum_delta || 0);
+                return cumVol > 0 ? (cumDelta / cumVol) * 100.0 : 0.0;
+            });
+        }
+
         function isIndChecked(id, fallback = true) {
             const el = document.getElementById(id);
             return el ? Boolean(el.checked) : fallback;
@@ -2742,7 +2753,13 @@ Response: ${JSON.stringify(data, null, 2)}`);
                     tip.style.top = Math.max(12, crosshairState.clientY - 76) + 'px';
                     tip.innerHTML +=
                         `<div>Buy: <span class="text-emerald-400">${Number(b.buy_volume || 0).toLocaleString('en-IN')} (${Number(b.buy_pct || 0).toFixed(1)}%)</span>  |  Sell: <span class="text-rose-400">${Number(b.sell_volume || 0).toLocaleString('en-IN')} (${Number(b.sell_pct || 0).toFixed(1)}%)</span></div>` +
-                        `<div>CVD: <span class="text-cyan-300">${Number(b.cum_delta || 0).toLocaleString('en-IN')}</span></div>`;
+                        (() => {
+                            const barsRef = cachedDevVaChartData?.bars || [];
+                            const pctSeries = computeCvdPctSeries(barsRef);
+                            const cvdPct = pctSeries[crosshairState.idx] ?? 0;
+                            const sgn = cvdPct >= 0 ? '+' : '';
+                            return `<div>CVD %: <span class="text-cyan-300">${sgn}${cvdPct.toFixed(2)}%</span></div>`;
+                        })();
                     tip.style.left = Math.min(window.innerWidth - 360, crosshairState.clientX + 16) + 'px';
                     tip.style.top = Math.max(12, crosshairState.clientY - 92) + 'px';
                     tip.classList.remove('hidden');
@@ -2794,10 +2811,10 @@ Response: ${JSON.stringify(data, null, 2)}`);
                     }
                 });
 
+                const cvdPctVals = computeCvdPctSeries(bars);
                 if (showCvd) {
-                    const cvdVals = bars.map(b => Number(b.cum_delta || 0));
-                    const minCvd = Math.min(...cvdVals), maxCvd = Math.max(...cvdVals);
-                    const cvdSpan = Math.max(1, maxCvd - minCvd);
+                    const minCvd = Math.min(...cvdPctVals), maxCvd = Math.max(...cvdPctVals);
+                    const cvdSpan = Math.max(0.1, maxCvd - minCvd);
                     const yCvd = v => vPadT + ((maxCvd - v) / cvdSpan) * vPlotH;
 
                     vctx.save();
@@ -2805,33 +2822,36 @@ Response: ${JSON.stringify(data, null, 2)}`);
                     vctx.lineWidth = 1.8;
                     vctx.beginPath();
                     bars.forEach((b, i) => {
-                        const x = xOf(i), y = yCvd(Number(b.cum_delta || 0));
+                        const x = xOf(i), y = yCvd(cvdPctVals[i]);
                         if (i === 0) vctx.moveTo(x, y);
                         else vctx.lineTo(x, y);
                     });
                     vctx.stroke();
                     vctx.restore();
 
+                    const lastPct = cvdPctVals[cvdPctVals.length - 1];
+                    const lastSign = lastPct >= 0 ? '+' : '';
                     vctx.fillStyle = '#22d3ee';
                     vctx.font = '10px monospace';
                     vctx.textAlign = 'left';
-                    vctx.fillText(`CVD ${cvdVals[cvdVals.length - 1].toLocaleString('en-IN')}`, vw - padR + 5, yCvd(cvdVals[cvdVals.length - 1]) + 3);
+                    vctx.fillText(`CVD ${lastSign}${lastPct.toFixed(2)}%`, vw - padR + 5, yCvd(lastPct) + 3);
                 }
 
-                const activeBar = (crosshairState.active && crosshairState.idx >= 0 && crosshairState.idx < bars.length)
-                    ? bars[crosshairState.idx]
-                    : bars[bars.length - 1];
+                const activeIdx = (crosshairState.active && crosshairState.idx >= 0 && crosshairState.idx < bars.length)
+                    ? crosshairState.idx
+                    : (bars.length - 1);
+                const activeBar = bars[activeIdx];
                 const bBuy = Number(activeBar.buy_volume || 0);
                 const bSell = Number(activeBar.sell_volume || 0);
                 const bPct = Number(activeBar.buy_pct || 0);
                 const sPct = Number(activeBar.sell_pct || 0);
-                const bCvd = Number(activeBar.cum_delta || 0);
+                const activeCvdPct = cvdPctVals[activeIdx] ?? 0;
 
                 vctx.fillStyle = '#cbd5e1';
                 vctx.font = '10px monospace';
                 vctx.textAlign = 'left';
                 vctx.fillText(
-                    `${activeBar.time_ist} Vol | Buy: ${bBuy.toLocaleString('en-IN')} (${bPct.toFixed(1)}%)  Sell: ${bSell.toLocaleString('en-IN')} (${sPct.toFixed(1)}%)  CVD: ${bCvd >= 0 ? '+' : ''}${bCvd.toLocaleString('en-IN')}`,
+                    `${activeBar.time_ist} Vol | Buy: ${bBuy.toLocaleString('en-IN')} (${bPct.toFixed(1)}%)  Sell: ${bSell.toLocaleString('en-IN')} (${sPct.toFixed(1)}%)  CVD: ${activeCvdPct >= 0 ? '+' : ''}${activeCvdPct.toFixed(2)}%`,
                     padL + 4,
                     12
                 );
