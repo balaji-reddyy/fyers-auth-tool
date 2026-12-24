@@ -558,7 +558,7 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.3.0</strong></span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.4.0</strong></span>
             <span>Chart Sub-Panel: Buy/Sell Vol + CVD + Max Mode</span>
         </footer>
 
@@ -571,6 +571,15 @@
                     <p id="chartModalSubtitle" class="text-[11px] font-mono text-slate-400">T-1 VAH/POC/VAL (dotted) • dVAH (green band) • dVAL (red band) • dPOC (yellow) • Cam H3-L5</p>
                 </div>
                 <div class="flex items-center gap-1.5">
+                    <button type="button" id="btnChartMeasureToggle" onclick="toggleChartMeasureMode()" title="Measure Price & % (Drag A to B)" aria-label="Measure Price & % (Drag A to B)" class="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 transition">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"></path>
+                            <path d="m14.5 12.5 2-2"></path>
+                            <path d="m11.5 9.5 2-2"></path>
+                            <path d="m8.5 6.5 2-2"></path>
+                            <path d="m17.5 15.5 2-2"></path>
+                        </svg>
+                    </button>
                     <button type="button" onclick="fetchDevelopingVaChart()" title="Reload Chart" aria-label="Reload Chart" class="p-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white transition">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="23 4 23 10 17 10"></polyline>
@@ -2106,6 +2115,38 @@ Response: ${JSON.stringify(data, null, 2)}`);
         let cachedDevVaChartData = null;
         let chartLayoutMeta = null;
         let crosshairState = { active: false, x: 0, y: 0, idx: -1, clientX: 0, clientY: 0 };
+        let measureState = { enabled: false, dragging: false, hasRange: false, startIdx: -1, startPrice: 0, endIdx: -1, endPrice: 0 };
+
+        function resetMeasureState(disableTool = false) {
+            if (disableTool) measureState.enabled = false;
+            measureState.dragging = false;
+            measureState.hasRange = false;
+            measureState.startIdx = -1;
+            measureState.startPrice = 0;
+            measureState.endIdx = -1;
+            measureState.endPrice = 0;
+            const btn = document.getElementById('btnChartMeasureToggle');
+            if (btn) {
+                if (measureState.enabled) {
+                    btn.classList.remove('bg-slate-700', 'hover:bg-slate-600', 'text-amber-300');
+                    btn.classList.add('bg-amber-500', 'hover:bg-amber-400', 'text-slate-950', 'ring-2', 'ring-amber-300');
+                } else {
+                    btn.classList.remove('bg-amber-500', 'hover:bg-amber-400', 'text-slate-950', 'ring-2', 'ring-amber-300');
+                    btn.classList.add('bg-slate-700', 'hover:bg-slate-600', 'text-amber-300');
+                }
+            }
+        }
+
+        function toggleChartMeasureMode() {
+            measureState.enabled = !measureState.enabled;
+            resetMeasureState(false);
+            if (measureState.enabled) {
+                hideChartTooltip();
+                const hudX = document.getElementById('hudCrosshairInfo');
+                if (hudX) hudX.textContent = 'Measure ON: Click & drag A -> B on chart';
+            }
+            renderDevelopingVaChart();
+        }
 
         function openProfileChartModal(symbol, tradeDateStr) {
             activeChartSymbol = String(symbol || '').trim().toUpperCase();
@@ -2114,6 +2155,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
             const title = document.getElementById('chartModalTitle');
             if (title) title.innerHTML = `Chart — <span class="text-cyan-300 font-mono bg-cyan-950/70 border border-cyan-700/60 px-2 py-0.5 rounded">${escapeHtml(activeChartSymbol)}</span> <span class="text-slate-300 font-mono text-sm">(${escapeHtml(activeChartDate)})</span>`;
             crosshairState.active = false;
+            resetMeasureState(true);
             hideChartTooltip();
             if (modal) modal.classList.remove('hidden');
             fetchDevelopingVaChart();
@@ -2122,6 +2164,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
         function closeProfileChartModal() {
             const modal = document.getElementById('profileChartModal');
             crosshairState.active = false;
+            resetMeasureState(true);
             hideChartTooltip();
             if (modal) modal.classList.add('hidden');
         }
@@ -2245,6 +2288,42 @@ Response: ${JSON.stringify(data, null, 2)}`);
         }
 
         function initChartCrosshairListeners() {
+            const mainCanvas = document.getElementById('mpPopoutCanvas');
+            if (mainCanvas && mainCanvas.dataset.measureBound !== '1') {
+                mainCanvas.dataset.measureBound = '1';
+
+                mainCanvas.addEventListener('mousedown', e => {
+                    if (!measureState.enabled || !chartLayoutMeta || !cachedDevVaChartData?.bars?.length) return;
+                    const rect = mainCanvas.getBoundingClientRect();
+                    const scaleX = mainCanvas.width / Math.max(1, rect.width);
+                    const scaleY = mainCanvas.height / Math.max(1, rect.height);
+                    const cx = (e.clientX - rect.left) * scaleX;
+                    const cy = (e.clientY - rect.top) * scaleY;
+                    const { padL, padR, padT, padB, stepX, bars, priceOf } = chartLayoutMeta;
+                    const w = mainCanvas.width, h = mainCanvas.height;
+                    if (cx < padL || cx > w - padR || cy < padT || cy > h - padB) return;
+
+                    const idx = Math.max(0, Math.min(bars.length - 1, Math.floor((cx - padL) / stepX)));
+                    const p = Number(priceOf(cy));
+                    measureState.dragging = true;
+                    measureState.hasRange = true;
+                    measureState.startIdx = idx;
+                    measureState.startPrice = p;
+                    measureState.endIdx = idx;
+                    measureState.endPrice = p;
+                    crosshairState.active = false;
+                    hideChartTooltip();
+                    renderDevelopingVaChart();
+                });
+
+                window.addEventListener('mouseup', () => {
+                    if (measureState.dragging) {
+                        measureState.dragging = false;
+                        renderDevelopingVaChart();
+                    }
+                });
+            }
+
             const canvases = [document.getElementById('mpPopoutCanvas'), document.getElementById('mpVolumeCanvas')].filter(Boolean);
             canvases.forEach(canvas => {
                 if (canvas.dataset.crosshairBound === '1') return;
@@ -2258,21 +2337,39 @@ Response: ${JSON.stringify(data, null, 2)}`);
                     const cx = (e.clientX - rect.left) * scaleX;
                     const cy = (e.clientY - rect.top) * scaleY;
 
-                    const { padL, padR, stepX, bars } = chartLayoutMeta;
-                    const w = canvas.width;
+                    const { padL, padR, padT, padB, stepX, bars, priceOf } = chartLayoutMeta;
+                    const w = canvas.width, h = canvas.height;
                     if (cx < padL || cx > w - padR) {
-                        crosshairState.active = false;
-                        hideChartTooltip();
-                        renderDevelopingVaChart();
+                        if (!measureState.dragging) {
+                            crosshairState.active = false;
+                            hideChartTooltip();
+                            renderDevelopingVaChart();
+                        }
                         return;
                     }
 
                     const idx = Math.max(0, Math.min(bars.length - 1, Math.floor((cx - padL) / stepX)));
+
+                    if (measureState.dragging && canvas.id === 'mpPopoutCanvas') {
+                        const clampedY = Math.max(padT, Math.min(h - padB, cy));
+                        measureState.endIdx = idx;
+                        measureState.endPrice = Number(priceOf(clampedY));
+                        renderDevelopingVaChart();
+                        return;
+                    }
+
+                    if (measureState.enabled) {
+                        crosshairState = { active: true, x: cx, y: cy, idx, clientX: e.clientX, clientY: e.clientY };
+                        renderDevelopingVaChart();
+                        return;
+                    }
+
                     crosshairState = { active: true, x: cx, y: cy, idx, clientX: e.clientX, clientY: e.clientY };
                     renderDevelopingVaChart();
                 });
 
                 canvas.addEventListener('mouseleave', () => {
+                    if (measureState.dragging) return;
                     crosshairState.active = false;
                     hideChartTooltip();
                     renderDevelopingVaChart();
@@ -2491,8 +2588,88 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 ctx.restore();
             }
 
+            // TradingView-style Price Measure Overlay (Point A -> Point B)
+            if (measureState.hasRange && measureState.startIdx >= 0 && measureState.endIdx >= 0 && measureState.startPrice > 0) {
+                const iA = Math.min(bars.length - 1, Math.max(0, measureState.startIdx));
+                const iB = Math.min(bars.length - 1, Math.max(0, measureState.endIdx));
+                const xA = xOf(iA), yA = yOf(measureState.startPrice);
+                const xB = xOf(iB), yB = yOf(measureState.endPrice);
+
+                const pA = Number(measureState.startPrice);
+                const pB = Number(measureState.endPrice);
+                const diffPts = pB - pA;
+                const diffPct = pA !== 0 ? (diffPts / pA) * 100.0 : 0.0;
+                const barDelta = iB - iA;
+                const minsDelta = barDelta * 5;
+                const isUp = diffPts >= 0;
+
+                const boxFill = isUp ? 'rgba(16, 185, 129, 0.16)' : 'rgba(244, 63, 94, 0.16)';
+                const strokeCol = isUp ? '#34d399' : '#fb7185';
+                const badgeBg = isUp ? '#065f46' : '#881337';
+
+                const leftX = Math.min(xA, xB);
+                const topY = Math.min(yA, yB);
+                const boxW = Math.max(2, Math.abs(xB - xA));
+                const boxH = Math.max(2, Math.abs(yB - yA));
+
+                ctx.save();
+                // Shaded selection rectangle
+                ctx.fillStyle = boxFill;
+                ctx.fillRect(leftX, topY, boxW, boxH);
+                ctx.strokeStyle = strokeCol;
+                ctx.lineWidth = 1.2;
+                ctx.setLineDash([4, 3]);
+                ctx.strokeRect(leftX, topY, boxW, boxH);
+
+                // Diagonal vector A -> B
+                ctx.setLineDash([]);
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(xA, yA);
+                ctx.lineTo(xB, yB);
+                ctx.stroke();
+
+                // Endpoint A and B dots
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath(); ctx.arc(xA, yA, 4.5, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = strokeCol;
+                ctx.beginPath(); ctx.arc(xB, yB, 4.5, 0, Math.PI * 2); ctx.fill();
+
+                // Callout pill with % move, points delta, and bar count
+                const signStr = diffPts >= 0 ? '+' : '';
+                const line1 = `${signStr}${diffPct.toFixed(2)}%  (${signStr}${diffPts.toFixed(2)})`;
+                const line2 = `${bars[iA].time_ist} -> ${bars[iB].time_ist} (${Math.abs(barDelta)} bars / ${Math.abs(minsDelta)}m)`;
+                ctx.font = 'bold 11px monospace';
+                const textW = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width);
+                const pillW = textW + 18;
+                const pillH = 36;
+                const pillX = Math.min(w - padR - pillW - 4, Math.max(padL + 4, (xA + xB) / 2 - pillW / 2));
+                const pillY = isUp
+                    ? Math.max(padT + 4, topY - pillH - 8)
+                    : Math.min(h - padB - pillH - 4, topY + boxH + 8);
+
+                ctx.fillStyle = badgeBg;
+                ctx.strokeStyle = strokeCol;
+                ctx.lineWidth = 1.2;
+                ctx.fillRect(pillX, pillY, pillW, pillH);
+                ctx.strokeRect(pillX, pillY, pillW, pillH);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.textAlign = 'left';
+                ctx.fillText(line1, pillX + 9, pillY + 14);
+                ctx.fillStyle = '#e2e8f0';
+                ctx.font = '10px monospace';
+                ctx.fillText(line2, pillX + 9, pillY + 28);
+                ctx.restore();
+
+                const hudX = document.getElementById('hudCrosshairInfo');
+                if (hudX) {
+                    hudX.textContent = `Measure: ${signStr}${diffPct.toFixed(2)}% (${signStr}${diffPts.toFixed(2)}) | ${bars[iA].time_ist}->${bars[iB].time_ist}`;
+                }
+            }
+
             // TradingView / Pine Script-style Mouse Plus Crosshair
-            if (crosshairState.active && crosshairState.idx >= 0 && crosshairState.idx < bars.length) {
+            if (!measureState.dragging && crosshairState.active && crosshairState.idx >= 0 && crosshairState.idx < bars.length) {
                 const b = bars[crosshairState.idx];
                 const snapX = xOf(crosshairState.idx);
                 const curY = crosshairState.y;
