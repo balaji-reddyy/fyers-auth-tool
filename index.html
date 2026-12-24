@@ -558,7 +558,7 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.5.0</strong></span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.6.0</strong></span>
             <span>Chart Sub-Panel: Buy/Sell Vol + CVD + Max Mode</span>
         </footer>
 
@@ -630,6 +630,12 @@
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-orange-300">
                     <input type="checkbox" id="ind_prev_val" checked onchange="renderDevelopingVaChart()" class="accent-orange-400"> T-1 VAL
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-white">
+                    <input type="checkbox" id="ind_prev_high" checked onchange="renderDevelopingVaChart()" class="accent-white"> T-1 High
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-blue-400">
+                    <input type="checkbox" id="ind_prev_low" checked onchange="renderDevelopingVaChart()" class="accent-blue-500"> T-1 Low
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-yellow-300">
                     <input type="checkbox" id="ind_cam_h3l3" checked onchange="renderDevelopingVaChart()" class="accent-yellow-400"> Cam H3/L3
@@ -2158,6 +2164,9 @@ Response: ${JSON.stringify(data, null, 2)}`);
             resetMeasureState(true);
             hideChartTooltip();
             if (modal) modal.classList.remove('hidden');
+            if (!chartMaximized) {
+                toggleChartMaximizeMode();
+            }
             fetchDevelopingVaChart();
         }
 
@@ -2434,7 +2443,11 @@ Response: ${JSON.stringify(data, null, 2)}`);
             if (showPrevVah && Number(pva.vah)) prices.push(Number(pva.vah));
             if (showPrevPoc && Number(pva.poc)) prices.push(Number(pva.poc));
             if (showPrevVal && Number(pva.val)) prices.push(Number(pva.val));
+            const showPrevHigh = isIndChecked('ind_prev_high');
+            const showPrevLow = isIndChecked('ind_prev_low');
             if (includeCamScale) {
+                if (showPrevHigh && Number(pva.prev_day_high)) prices.push(Number(pva.prev_day_high));
+                if (showPrevLow && Number(pva.prev_day_low)) prices.push(Number(pva.prev_day_low));
                 if (showCamH3L3) { if (Number(cam.h3)) prices.push(Number(cam.h3)); if (Number(cam.l3)) prices.push(Number(cam.l3)); }
                 if (showCamH4L4) { if (Number(cam.h4)) prices.push(Number(cam.h4)); if (Number(cam.l4)) prices.push(Number(cam.l4)); }
                 if (showCamH5L5) { if (Number(cam.h5)) prices.push(Number(cam.h5)); if (Number(cam.l5)) prices.push(Number(cam.l5)); }
@@ -2506,8 +2519,8 @@ Response: ${JSON.stringify(data, null, 2)}`);
             if (showDevVah) drawBand('dev_vah', 'dev_poc', 'rgba(16, 185, 129, 0.16)', '#10b981', 'dev_vah');
             if (showDevVal) drawBand('dev_poc', 'dev_val', 'rgba(244, 63, 94, 0.16)', '#fb7185', 'dev_val');
 
-            // Horizontal straight dotted lines: T-1 VA & Camarilla
-            const drawHLine = (val, color, dash, label) => {
+            // Horizontal straight dotted lines: T-1 High/Low, VA & Camarilla
+            const drawHLine = (val, color, dash, label, lineWidth = 1.3) => {
                 const num = Number(val);
                 if (!num) return;
                 const y = yOf(num);
@@ -2515,7 +2528,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 ctx.save();
                 ctx.setLineDash(dash);
                 ctx.strokeStyle = color;
-                ctx.lineWidth = 1.3;
+                ctx.lineWidth = lineWidth;
                 ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
                 ctx.restore();
                 ctx.save();
@@ -2525,6 +2538,8 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 ctx.restore();
             };
 
+            if (showPrevHigh) drawHLine(pva.prev_day_high, '#ffffff', [2, 4], 'T-1 H', 2.5);
+            if (showPrevLow) drawHLine(pva.prev_day_low, '#3b82f6', [2, 4], 'T-1 L', 2.5);
             if (showPrevVah) drawHLine(pva.vah, '#f59e0b', [2, 4], 'T-1 VAH');
             if (showPrevPoc) drawHLine(pva.poc, '#fde047', [2, 4], 'T-1 POC');
             if (showPrevVal) drawHLine(pva.val, '#fb923c', [2, 4], 'T-1 VAL');
