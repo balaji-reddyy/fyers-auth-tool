@@ -554,7 +554,7 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.1.0</strong></span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.2.0</strong></span>
             <span>Chart Sub-Panel: Buy/Sell Vol + CVD + Max Mode</span>
         </footer>
 
@@ -2309,7 +2309,18 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 if (showCamH5L5) { if (Number(cam.h5)) prices.push(Number(cam.h5)); if (Number(cam.l5)) prices.push(Number(cam.l5)); }
             }
 
-            const minP = Math.min(...prices), maxP = Math.max(...prices);
+            const finitePrices = prices.filter(v => Number.isFinite(v) && v > 0);
+            const candleHighs = bars.map(b => Number(b.high)).filter(v => Number.isFinite(v) && v > 0);
+            const candleLows = bars.map(b => Number(b.low)).filter(v => Number.isFinite(v) && v > 0);
+            const medRef = candleHighs.length ? candleHighs[Math.floor(candleHighs.length / 2)] : 0;
+            // Guard Y-scale against corrupt/outlier levels (e.g. >3.5x or <0.25x median candle price)
+            const sanePrices = medRef > 0
+                ? finitePrices.filter(v => v >= medRef * 0.25 && v <= medRef * 3.5)
+                : finitePrices;
+            const scalePool = sanePrices.length ? sanePrices : (candleHighs.length ? [...candleHighs, ...candleLows] : [1]);
+            const rawMin = Math.min(...scalePool), rawMax = Math.max(...scalePool);
+            const padPct = Math.max(0.01, (rawMax - rawMin) * 0.04);
+            const minP = rawMin - padPct, maxP = rawMax + padPct;
             const span = Math.max(0.01, maxP - minP);
             const yOf = p => padT + ((maxP - Number(p)) / span) * plotH;
             const priceOf = y => maxP - ((Number(y) - padT) / Math.max(1, plotH)) * span;
@@ -2369,7 +2380,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
                 const num = Number(val);
                 if (!num) return;
                 const y = yOf(num);
-                if (y < padT - 12 || y > h - padB + 12) return;
+                if (y < padT + 4 || y > h - padB - 4) return;
                 ctx.save();
                 ctx.setLineDash(dash);
                 ctx.strokeStyle = color;
