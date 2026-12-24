@@ -554,7 +554,7 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.0.0</strong></span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.1.0</strong></span>
             <span>Chart Sub-Panel: Buy/Sell Vol + CVD + Max Mode</span>
         </footer>
 
@@ -2222,36 +2222,38 @@ Response: ${JSON.stringify(data, null, 2)}`);
         }
 
         function initChartCrosshairListeners() {
-            const canvas = document.getElementById('mpPopoutCanvas');
-            if (!canvas || canvas.dataset.crosshairBound === '1') return;
-            canvas.dataset.crosshairBound = '1';
+            const canvases = [document.getElementById('mpPopoutCanvas'), document.getElementById('mpVolumeCanvas')].filter(Boolean);
+            canvases.forEach(canvas => {
+                if (canvas.dataset.crosshairBound === '1') return;
+                canvas.dataset.crosshairBound = '1';
 
-            canvas.addEventListener('mousemove', e => {
-                if (!chartLayoutMeta || !cachedDevVaChartData?.bars?.length) return;
-                const rect = canvas.getBoundingClientRect();
-                const scaleX = canvas.width / Math.max(1, rect.width);
-                const scaleY = canvas.height / Math.max(1, rect.height);
-                const cx = (e.clientX - rect.left) * scaleX;
-                const cy = (e.clientY - rect.top) * scaleY;
+                canvas.addEventListener('mousemove', e => {
+                    if (!chartLayoutMeta || !cachedDevVaChartData?.bars?.length) return;
+                    const rect = canvas.getBoundingClientRect();
+                    const scaleX = canvas.width / Math.max(1, rect.width);
+                    const scaleY = canvas.height / Math.max(1, rect.height);
+                    const cx = (e.clientX - rect.left) * scaleX;
+                    const cy = (e.clientY - rect.top) * scaleY;
 
-                const { padL, padR, padT, padB, stepX, bars } = chartLayoutMeta;
-                const w = canvas.width, h = canvas.height;
-                if (cx < padL || cx > w - padR || cy < padT || cy > h - padB) {
+                    const { padL, padR, stepX, bars } = chartLayoutMeta;
+                    const w = canvas.width;
+                    if (cx < padL || cx > w - padR) {
+                        crosshairState.active = false;
+                        hideChartTooltip();
+                        renderDevelopingVaChart();
+                        return;
+                    }
+
+                    const idx = Math.max(0, Math.min(bars.length - 1, Math.floor((cx - padL) / stepX)));
+                    crosshairState = { active: true, x: cx, y: cy, idx, clientX: e.clientX, clientY: e.clientY };
+                    renderDevelopingVaChart();
+                });
+
+                canvas.addEventListener('mouseleave', () => {
                     crosshairState.active = false;
                     hideChartTooltip();
                     renderDevelopingVaChart();
-                    return;
-                }
-
-                const idx = Math.max(0, Math.min(bars.length - 1, Math.floor((cx - padL) / stepX)));
-                crosshairState = { active: true, x: cx, y: cy, idx, clientX: e.clientX, clientY: e.clientY };
-                renderDevelopingVaChart();
-            });
-
-            canvas.addEventListener('mouseleave', () => {
-                crosshairState.active = false;
-                hideChartTooltip();
-                renderDevelopingVaChart();
+                });
             });
         }
 
@@ -2527,7 +2529,109 @@ Response: ${JSON.stringify(data, null, 2)}`);
                         `<div>dVAH: <span class="text-emerald-400">${vah.toFixed(2)}</span>  dPOC: <span class="text-yellow-300">${poc.toFixed(2)}</span>  dVAL: <span class="text-rose-400">${val.toFixed(2)}</span></div>`;
                     tip.style.left = Math.min(window.innerWidth - 340, crosshairState.clientX + 16) + 'px';
                     tip.style.top = Math.max(12, crosshairState.clientY - 76) + 'px';
+                    tip.innerHTML +=
+                        `<div>Buy: <span class="text-emerald-400">${Number(b.buy_volume || 0).toLocaleString('en-IN')} (${Number(b.buy_pct || 0).toFixed(1)}%)</span>  |  Sell: <span class="text-rose-400">${Number(b.sell_volume || 0).toLocaleString('en-IN')} (${Number(b.sell_pct || 0).toFixed(1)}%)</span></div>` +
+                        `<div>CVD: <span class="text-cyan-300">${Number(b.cum_delta || 0).toLocaleString('en-IN')}</span></div>`;
+                    tip.style.left = Math.min(window.innerWidth - 360, crosshairState.clientX + 16) + 'px';
+                    tip.style.top = Math.max(12, crosshairState.clientY - 92) + 'px';
                     tip.classList.remove('hidden');
+                }
+            }
+
+            const volCanvas = document.getElementById('mpVolumeCanvas');
+            if (volCanvas) {
+                const vctx = volCanvas.getContext('2d');
+                const vw = volCanvas.width, vh = volCanvas.height;
+                vctx.clearRect(0, 0, vw, vh);
+                vctx.fillStyle = '#020617';
+                vctx.fillRect(0, 0, vw, vh);
+
+                const showCvd = isIndChecked('ind_cvd', true);
+                const vPadT = 16, vPadB = 20;
+                const vPlotH = Math.max(20, vh - vPadT - vPadB);
+                const barTotals = bars.map(b => Math.max(0, Number(b.buy_volume || 0) + Number(b.sell_volume || 0) || Number(b.volume || 0)));
+                const maxVol = Math.max(1, ...barTotals);
+                const barW = Math.max(4, Math.min(18, stepX * 0.72));
+
+                vctx.strokeStyle = '#1e293b';
+                vctx.lineWidth = 1;
+                vctx.beginPath(); vctx.moveTo(padL, vh - vPadB); vctx.lineTo(vw - padR, vh - vPadB); vctx.stroke();
+
+                bars.forEach((b, i) => {
+                    const cx = xOf(i);
+                    const buyV = Number(b.buy_volume || 0);
+                    const sellV = Number(b.sell_volume || 0);
+                    const totV = buyV + sellV;
+                    const hTot = (totV / maxVol) * vPlotH;
+                    const buyH = totV > 0 ? (buyV / totV) * hTot : 0;
+                    const sellH = Math.max(0, hTot - buyH);
+
+                    const baseY = vh - vPadB;
+                    if (buyH > 0) {
+                        vctx.fillStyle = 'rgba(16, 185, 129, 0.82)';
+                        vctx.fillRect(cx - barW / 2, baseY - buyH, barW, buyH);
+                    }
+                    if (sellH > 0) {
+                        vctx.fillStyle = 'rgba(244, 63, 94, 0.82)';
+                        vctx.fillRect(cx - barW / 2, baseY - hTot, barW, sellH);
+                    }
+
+                    if (i % 8 === 0 || i === bars.length - 1) {
+                        vctx.fillStyle = '#64748b';
+                        vctx.font = '10px monospace';
+                        vctx.fillText(b.time_ist, cx - 14, vh - 5);
+                    }
+                });
+
+                if (showCvd) {
+                    const cvdVals = bars.map(b => Number(b.cum_delta || 0));
+                    const minCvd = Math.min(...cvdVals), maxCvd = Math.max(...cvdVals);
+                    const cvdSpan = Math.max(1, maxCvd - minCvd);
+                    const yCvd = v => vPadT + ((maxCvd - v) / cvdSpan) * vPlotH;
+
+                    vctx.save();
+                    vctx.strokeStyle = '#22d3ee';
+                    vctx.lineWidth = 1.8;
+                    vctx.beginPath();
+                    bars.forEach((b, i) => {
+                        const x = xOf(i), y = yCvd(Number(b.cum_delta || 0));
+                        if (i === 0) vctx.moveTo(x, y);
+                        else vctx.lineTo(x, y);
+                    });
+                    vctx.stroke();
+                    vctx.restore();
+
+                    vctx.fillStyle = '#22d3ee';
+                    vctx.font = '10px monospace';
+                    vctx.textAlign = 'left';
+                    vctx.fillText(`CVD ${cvdVals[cvdVals.length - 1].toLocaleString('en-IN')}`, vw - padR + 5, yCvd(cvdVals[cvdVals.length - 1]) + 3);
+                }
+
+                const activeBar = (crosshairState.active && crosshairState.idx >= 0 && crosshairState.idx < bars.length)
+                    ? bars[crosshairState.idx]
+                    : bars[bars.length - 1];
+                const bBuy = Number(activeBar.buy_volume || 0);
+                const bSell = Number(activeBar.sell_volume || 0);
+                const bPct = Number(activeBar.buy_pct || 0);
+                const sPct = Number(activeBar.sell_pct || 0);
+                const bCvd = Number(activeBar.cum_delta || 0);
+
+                vctx.fillStyle = '#cbd5e1';
+                vctx.font = '10px monospace';
+                vctx.textAlign = 'left';
+                vctx.fillText(
+                    `${activeBar.time_ist} Vol | Buy: ${bBuy.toLocaleString('en-IN')} (${bPct.toFixed(1)}%)  Sell: ${bSell.toLocaleString('en-IN')} (${sPct.toFixed(1)}%)  CVD: ${bCvd >= 0 ? '+' : ''}${bCvd.toLocaleString('en-IN')}`,
+                    padL + 4,
+                    12
+                );
+
+                if (crosshairState.active && crosshairState.idx >= 0 && crosshairState.idx < bars.length) {
+                    const snapX = xOf(crosshairState.idx);
+                    vctx.save();
+                    vctx.setLineDash([4, 4]);
+                    vctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+                    vctx.beginPath(); vctx.moveTo(snapX, 0); vctx.lineTo(snapX, vh); vctx.stroke();
+                    vctx.restore();
                 }
             }
         }
