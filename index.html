@@ -556,7 +556,7 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.6.0</strong></span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.7.0</strong></span>
             <span>Chart Sub-Panel: Buy/Sell Vol + CVD + Max Mode</span>
         </footer>
     </div>
@@ -2249,6 +2249,7 @@
             const migStrip = document.getElementById('chartModalMigrations');
             const subTitle = document.getElementById('chartModalSubtitle');
             const btnMax = document.getElementById('btnChartMaxToggle');
+            const canvasShell = document.getElementById('chartCanvasShell');
             const mainCanvas = document.getElementById('mpPopoutCanvas');
             const volCanvas = document.getElementById('mpVolumeCanvas');
 
@@ -2268,16 +2269,18 @@
                 }
             }
 
-            if (mainCanvas && volCanvas) {
+            if (canvasShell && mainCanvas && volCanvas) {
                 if (chartMaximized) {
+                    canvasShell.classList.add('flex-1', 'flex', 'flex-col', 'min-h-0');
                     mainCanvas.classList.remove('h-[400px]');
                     mainCanvas.classList.add('flex-1', 'min-h-[420px]');
                     volCanvas.classList.remove('h-[110px]');
-                    volCanvas.classList.add('h-[155px]');
+                    volCanvas.classList.add('h-[155px]', 'shrink-0');
                 } else {
+                    canvasShell.classList.remove('flex-1', 'flex', 'flex-col', 'min-h-0');
                     mainCanvas.classList.remove('flex-1', 'min-h-[420px]');
                     mainCanvas.classList.add('h-[400px]');
-                    volCanvas.classList.remove('h-[155px]');
+                    volCanvas.classList.remove('h-[155px]', 'shrink-0');
                     volCanvas.classList.add('h-[110px]');
                 }
             }
