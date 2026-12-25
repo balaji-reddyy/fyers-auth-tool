@@ -5,6 +5,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Quant Portal</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cline x1='10' y1='20' x2='54' y2='20' stroke='%23334155' stroke-width='2.5' stroke-dasharray='4 4'/%3E%3Cline x1='10' y1='44' x2='54' y2='44' stroke='%23334155' stroke-width='2.5' stroke-dasharray='4 4'/%3E%3Cpolyline points='12,42 24,31 34,36 51,16' fill='none' stroke='%23fb923c' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='51' cy='16' r='4.5' fill='%2334d399'/%3E%3C/svg%3E">
+    <!-- Fail-closed CSS fallback so CDN/DNS blocks never expose stacked tabs or unstyled modals -->
+    <style id="failClosedGuard">
+        html, body { background-color: #0f172a !important; color: #f1f5f9 !important; margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+        .hidden { display: none !important; }
+        #passcodeModal:not(.hidden) {
+            position: fixed !important;
+            inset: 0 !important;
+            z-index: 9999 !important;
+            background-color: #020617 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            padding: 1rem !important;
+        }
+        #auditPasscodeModal:not(.hidden), #profileChartModal:not(.hidden) {
+            position: fixed !important;
+            inset: 0 !important;
+            z-index: 9990 !important;
+            background-color: rgba(2, 6, 23, 0.92) !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            padding: 1rem !important;
+        }
+        svg.w-8.h-8 { width: 2rem !important; height: 2rem !important; max-width: 2rem !important; max-height: 2rem !important; }
+        svg.w-4.h-4 { width: 1rem !important; height: 1rem !important; }
+        svg.w-3\.5.h-3\.5 { width: 0.875rem !important; height: 0.875rem !important; }
+    </style>
     <!-- Tailwind CSS CDN for responsive UI -->
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -556,7 +584,7 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.7.0</strong></span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.8.0</strong></span>
             <span>Chart Sub-Panel: Buy/Sell Vol + CVD + Max Mode</span>
         </footer>
     </div>
