@@ -373,8 +373,6 @@
                 </div>
             </div>
         </div>
-    </div>
-
 
         <!-- TAB 4: VALUE AREA OPEN BUCKETS -->
         <div id="tabVaBuckets" class="hidden space-y-4">
@@ -561,6 +559,7 @@
             <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.6.0</strong></span>
             <span>Chart Sub-Panel: Buy/Sell Vol + CVD + Max Mode</span>
         </footer>
+    </div>
 
     <!-- Developing Profile & Camarilla Pop-Out Chart Modal -->
     <div id="profileChartModal" class="fixed inset-0 bg-slate-950/90 flex items-center justify-center p-3 sm:p-6 z-50 hidden" onkeydown="if(event.key==='Escape') closeProfileChartModal()">
@@ -2012,8 +2011,7 @@
                         await syncTokenToCloud(p, temporaryAuthToken);
                     }
                 } else {
-                    logMessage(`[Stage 1: Fyers Auth] 🔴 FAILURE.
-Response: ${JSON.stringify(data, null, 2)}`);
+                    logMessage(`[Stage 1: Fyers Auth] 🔴 FAILURE.\nResponse: ${JSON.stringify(data, null, 2)}`);
                 }
 
             } catch (error) {
@@ -2886,8 +2884,7 @@ Response: ${JSON.stringify(data, null, 2)}`);
             const logBox = document.getElementById('outputLog');
             if (!logBox) return;
             const timestamp = new Date().toLocaleTimeString();
-            logBox.textContent += `[${timestamp}] ${text}
-`;
+            logBox.textContent += `[${timestamp}] ${text}\n`;
             logBox.scrollTop = logBox.scrollHeight;
         }
     </script>
