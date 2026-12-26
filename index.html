@@ -405,28 +405,29 @@
         <!-- TAB 4: VALUE AREA OPEN BUCKETS -->
         <div id="tabVaBuckets" class="hidden space-y-4">
             <div class="space-y-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
-                <div class="grid grid-cols-1 sm:grid-cols-6 gap-3">
-                    <div>
-                        <label class="block text-[11px] text-slate-400 mb-1">Trade Date (T)</label>
-                        <input type="date" id="vaTradeDateInput" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div class="sm:col-span-3">
+                        <label class="block text-[11px] text-slate-400 mb-1">Trade Date</label>
+                        <input type="date" id="vaTradeDateInput" onchange="onVaDateChanged()" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
                     </div>
-                    <div>
-                        <label class="block text-[11px] text-slate-400 mb-1">Batch Size</label>
-                        <input type="number" id="vaBatchSizeInput" value="25" min="1" max="100" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:ring-2 focus:ring-orange-500 outline-none">
-                    </div>
-                    <div class="flex items-end">
+                    <div class="sm:col-span-3 flex items-end">
                         <label class="flex items-center space-x-2 text-xs text-slate-300 pb-1.5 cursor-pointer">
                             <input type="checkbox" id="vaForceRecalcCheck" class="w-4 h-4 text-orange-500 bg-slate-900 border-slate-700 rounded focus:ring-orange-500">
                             <span>Force Recalculate</span>
                         </label>
                     </div>
                     <div class="sm:col-span-2 flex items-end">
-                        <button id="btnAnalyzeVaBuckets" onclick="fetchVaOpenBuckets()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                        <button type="button" id="btnUniversalSync" onclick="runUniversalMoneyZoneSync()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                            Sync
+                        </button>
+                    </div>
+                    <div class="sm:col-span-2 flex items-end">
+                        <button type="button" id="btnAnalyzeVaBuckets" onclick="fetchVaOpenBuckets()" class="w-full bg-orange-600 hover:bg-orange-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
                             Analyze
                         </button>
                     </div>
-                    <div class="flex items-end">
-                        <button id="btnSyncFnoList" onclick="syncFnoStockUniverse()" class="w-full bg-blue-600 hover:bg-blue-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
+                    <div class="sm:col-span-2 flex items-end">
+                        <button type="button" id="btnSyncFnoList" onclick="syncFnoStockUniverse()" class="w-full bg-blue-600 hover:bg-blue-500 py-1.5 px-3 rounded text-xs font-semibold transition shadow">
                             Sync F&amp;O List
                         </button>
                     </div>
@@ -479,11 +480,6 @@
                 <div class="h-full bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 rounded-full progress-sweep"></div>
             </div>
 
-            <div class="flex flex-wrap justify-between items-center gap-2 text-xs font-mono text-slate-400 px-0.5">
-                <span id="vaUniverseMeta">Universe: Awaiting sync/load (fno_stock_universe)</span>
-                <span id="vaCacheMeta">T-1 VA Ref: --</span>
-            </div>
-
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
                 <div class="bg-emerald-950/40 border border-emerald-700/50 rounded-lg p-2.5">
                     <div class="text-emerald-400 text-[11px]">Above Prior VAH</div>
@@ -503,7 +499,7 @@
                 </div>
             </div>
 
-            <div id="vaStatusMsg" class="text-xs font-mono text-slate-400">Sync F&amp;O stock list or choose a trade date and click Analyze.</div>
+            <div id="vaStatusMsg" class="text-xs font-mono text-slate-300 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2">Select a date to check cache, or click Sync.</div>
 
             <div id="vaBucketsGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-3">
                 <div id="vaCardAbove" class="border border-emerald-800/60 rounded-lg bg-slate-900/40 overflow-hidden transition-all">
@@ -584,7 +580,7 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.8.0</strong></span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.9.0</strong></span>
             <span>Chart Sub-Panel: Buy/Sell Vol + CVD + Max Mode</span>
         </footer>
     </div>
@@ -749,6 +745,43 @@
             return 'b64:' + btoa(bin);
         }
 
+        const VA_BUCKET_BATCH_SIZE = 45;
+        let vaWakeLockSentinel = null;
+        let vaUniversalSyncRunning = false;
+
+        async function acquireScreenWakeLock() {
+            try {
+                if ('wakeLock' in navigator && !vaWakeLockSentinel) {
+                    vaWakeLockSentinel = await navigator.wakeLock.request('screen');
+                    vaWakeLockSentinel.addEventListener('release', () => {
+                        vaWakeLockSentinel = null;
+                    });
+                }
+            } catch (_) {}
+        }
+
+        async function releaseScreenWakeLock() {
+            try {
+                if (vaWakeLockSentinel) {
+                    await vaWakeLockSentinel.release();
+                    vaWakeLockSentinel = null;
+                }
+            } catch (_) {
+                vaWakeLockSentinel = null;
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && (vaUniversalSyncRunning || dvaScanRunning)) {
+                acquireScreenWakeLock();
+            }
+        });
+
+        function setVaStatus(msg) {
+            const el = document.getElementById('vaStatusMsg');
+            if (el) el.textContent = msg;
+        }
+
         function initVaBucketsDate() {
             const el = document.getElementById('vaTradeDateInput');
             if (el && !el.value) {
@@ -760,16 +793,60 @@
             }
         }
 
+        async function onVaDateChanged() {
+            const isoDate = document.getElementById('vaTradeDateInput')?.value || '';
+            const tradeDate = formatDateToDDMMYYYY(isoDate);
+            if (!tradeDate) return;
+
+            cachedVaBucketsData = null;
+            cachedDvaBreachesMap = {};
+            cachedDvaBreachesDate = tradeDate;
+            await checkVaDateCacheStatus(tradeDate);
+        }
+
+        async function checkVaDateCacheStatus(tradeDate) {
+            const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+            const progressBar = document.getElementById('vaProgressBar');
+            if (progressBar) progressBar.classList.remove('hidden');
+            setVaStatus(`${tradeDate}: Checking cache status...`);
+
+            try {
+                let vaUrl = `${PROFILES_API_URL}?req_type=value_area_open&trade_date=${encodeURIComponent(tradeDate)}&batch_size=1&force_recalculate=false`;
+                if (passcode) vaUrl += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+
+                const resp = await fetch(vaUrl, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                const data = await resp.json();
+
+                const uniTotal = Number(data.universe?.total_universe_count || 0);
+                const bm = data.batch_meta || {};
+                const cacheHits = Number(bm.cache_hits || 0);
+                const computedNow = Number(bm.computed_now || 0);
+                const deferred = Number(bm.deferred_remaining || 0);
+                const bucketReadyCount = cacheHits + computedNow;
+
+                if (deferred === 0 && bucketReadyCount > 0) {
+                    cachedVaBucketsData = data;
+                    applyVaBucketView(true);
+                    setVaStatus(`${tradeDate}: Cached (${bucketReadyCount}/${uniTotal || bucketReadyCount} stocks) — Ready for Analyze & filters.`);
+                } else {
+                    setVaStatus(`${tradeDate}: Partial/uncached (${bucketReadyCount}/${uniTotal || '?'} cached, ${deferred} remaining) — Click Sync.`);
+                }
+            } catch (err) {
+                setVaStatus(`${tradeDate}: Cache check failed (${err.message}).`);
+            } finally {
+                if (progressBar) progressBar.classList.add('hidden');
+            }
+        }
+
         async function syncFnoStockUniverse() {
-            const statusMsg = document.getElementById('vaStatusMsg');
-            const uniMeta = document.getElementById('vaUniverseMeta');
             const btn = document.getElementById('btnSyncFnoList');
             const progressBar = document.getElementById('vaProgressBar');
             const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
 
             if (progressBar) progressBar.classList.remove('hidden');
             if (btn) btn.disabled = true;
-            if (statusMsg) statusMsg.textContent = 'Syncing F&O stock universe (stocks only) from FYERS...';
+            setVaStatus('Syncing F&O stock universe...');
 
             try {
                 let url = `${PROFILES_API_URL}?req_type=sync_fno_universe`;
@@ -777,14 +854,9 @@
                 const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                 const data = await resp.json();
-                if (uniMeta) {
-                    uniMeta.textContent = `Universe: ${data.symbol_count || 0} stocks | Synced: ${data.synced_at_ist || '-'}`;
-                }
-                if (statusMsg) {
-                    statusMsg.textContent = `Synced ${data.symbol_count || 0} F&O stocks into fno_stock_universe.`;
-                }
+                setVaStatus(`Universe synced: ${data.symbol_count || 0} F&O stocks.`);
             } catch (err) {
-                if (statusMsg) statusMsg.textContent = `F&O sync error: ${err.message}`;
+                setVaStatus(`F&O sync error: ${err.message}`);
             } finally {
                 if (progressBar) progressBar.classList.add('hidden');
                 if (btn) btn.disabled = false;
@@ -842,6 +914,123 @@
             if (stopBtn) stopBtn.disabled = true;
         }
 
+        async function runUniversalMoneyZoneSync() {
+            if (vaUniversalSyncRunning || dvaScanRunning) return;
+            initVaBucketsDate();
+            const isoDate = document.getElementById('vaTradeDateInput').value;
+            const tradeDate = formatDateToDDMMYYYY(isoDate);
+            if (!tradeDate) {
+                setVaStatus('Select a valid trade date first.');
+                return;
+            }
+
+            const forceRecalc = Boolean(document.getElementById('vaForceRecalcCheck')?.checked);
+            const syncBtn = document.getElementById('btnUniversalSync');
+            const analyzeBtn = document.getElementById('btnAnalyzeVaBuckets');
+            const stopBtn = document.getElementById('btnStopDvaScan');
+            const progressBar = document.getElementById('vaProgressBar');
+            const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+
+            vaUniversalSyncRunning = true;
+            dvaScanAbortRequested = false;
+            if (progressBar) progressBar.classList.remove('hidden');
+            if (syncBtn) syncBtn.disabled = true;
+            if (analyzeBtn) analyzeBtn.disabled = true;
+            if (stopBtn) {
+                stopBtn.classList.remove('hidden');
+                stopBtn.disabled = false;
+            }
+
+            await acquireScreenWakeLock();
+
+            try {
+                // Phase 1: Bucketing in fixed batches of 45
+                let bucketPass = 0;
+                let totalStocks = 0;
+                let bucketCached = 0;
+                while (!dvaScanAbortRequested) {
+                    bucketPass += 1;
+                    const useForce = forceRecalc && bucketPass === 1;
+                    setVaStatus(`${tradeDate}: Syncing buckets batch #${bucketPass} (size ${VA_BUCKET_BATCH_SIZE})...`);
+
+                    let url = `${PROFILES_API_URL}?req_type=value_area_open&trade_date=${encodeURIComponent(tradeDate)}&batch_size=${VA_BUCKET_BATCH_SIZE}&force_recalculate=${useForce}`;
+                    if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+
+                    const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                    const data = await resp.json();
+
+                    cachedVaBucketsData = data;
+                    applyVaBucketView(true);
+
+                    const bm = data.batch_meta || {};
+                    totalStocks = Number(data.universe?.total_universe_count || totalStocks || 0);
+                    bucketCached = Number(bm.cache_hits || 0) + Number(bm.computed_now || 0);
+                    const rem = Number(bm.deferred_remaining || 0);
+
+                    if (rem <= 0 || (Number(bm.computed_now || 0) === 0 && bucketPass > 1)) {
+                        break;
+                    }
+                }
+
+                if (dvaScanAbortRequested) {
+                    setVaStatus(`${tradeDate}: Sync stopped (${bucketCached}/${totalStocks || '?'} bucketed).`);
+                    return;
+                }
+
+                // Phase 2: dVA Breach & Footprint S3 backfill in batches of 40
+                if (cachedDvaBreachesDate !== tradeDate) {
+                    cachedDvaBreachesMap = {};
+                    cachedDvaBreachesDate = tradeDate;
+                }
+
+                let dvaPass = 0;
+                let dvaChecked = Object.keys(cachedDvaBreachesMap).length;
+                while (!dvaScanAbortRequested) {
+                    dvaPass += 1;
+                    setVaStatus(`${tradeDate}: Buckets ${bucketCached}/${totalStocks || bucketCached} | Syncing dVA & S3 batch #${dvaPass} (${dvaChecked}/${totalStocks || '?'})...`);
+
+                    let url = `${PROFILES_API_URL}?req_type=dva_breach_scan&trade_date=${encodeURIComponent(tradeDate)}&va_pct=0.70`;
+                    if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+
+                    const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                    const data = await resp.json();
+
+                    Object.assign(cachedDvaBreachesMap, data.breaches_by_symbol || {});
+                    applyVaBucketView(true);
+
+                    const bm = data.batch_meta || {};
+                    const rem = Number(bm.deferred_remaining || 0);
+                    dvaChecked = Number(bm.evaluated_total || Object.keys(cachedDvaBreachesMap).length);
+                    totalStocks = Number(bm.total_universe_count || totalStocks || 0);
+
+                    if (rem <= 0 || Number(bm.fetched_now || 0) === 0) {
+                        break;
+                    }
+                }
+
+                if (dvaScanAbortRequested) {
+                    setVaStatus(`${tradeDate}: Sync stopped (Buckets: ${bucketCached}/${totalStocks}, dVA: ${dvaChecked}/${totalStocks}).`);
+                } else {
+                    setVaStatus(`${tradeDate}: Sync complete — ${bucketCached}/${totalStocks} bucketed, ${dvaChecked}/${totalStocks} dVA cached.`);
+                }
+            } catch (err) {
+                setVaStatus(`${tradeDate}: Sync error — ${err.message}`);
+            } finally {
+                vaUniversalSyncRunning = false;
+                await releaseScreenWakeLock();
+                if (progressBar) progressBar.classList.add('hidden');
+                if (syncBtn) syncBtn.disabled = false;
+                if (analyzeBtn) analyzeBtn.disabled = false;
+                if (stopBtn) {
+                    stopBtn.classList.add('hidden');
+                    stopBtn.disabled = false;
+                }
+                applyVaBucketView(true);
+            }
+        }
+
         async function onDvaBreachFilterChange() {
             const dvaFilter = (document.getElementById('vaDvaBreachFilter')?.value || 'ALL').trim();
             if (dvaFilter === 'ALL') {
@@ -863,11 +1052,10 @@
         }
 
         async function scanDvaBreachesForDate(tradeDate) {
-            if (dvaScanRunning || !tradeDate) return;
+            if (dvaScanRunning || vaUniversalSyncRunning || !tradeDate) return;
             dvaScanRunning = true;
             dvaScanAbortRequested = false;
 
-            const statusMsg = document.getElementById('vaStatusMsg');
             const progressBar = document.getElementById('vaProgressBar');
             const stopBtn = document.getElementById('btnStopDvaScan');
             const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
@@ -878,14 +1066,14 @@
                 stopBtn.disabled = false;
             }
 
+            await acquireScreenWakeLock();
+
             try {
                 let batchNum = 0;
                 while (!dvaScanAbortRequested) {
                     batchNum += 1;
-                    if (statusMsg) {
-                        const curDone = Object.keys(cachedDvaBreachesMap).length;
-                        statusMsg.textContent = `Scanning S3 & backfilling footprint (batch #${batchNum}, size 40) for ${tradeDate}... (${curDone} symbols checked)`;
-                    }
+                    const curDone = Object.keys(cachedDvaBreachesMap).length;
+                    setVaStatus(`${tradeDate}: Scanning dVA batch #${batchNum} (${curDone} checked)...`);
 
                     let url = `${PROFILES_API_URL}?req_type=dva_breach_scan&trade_date=${encodeURIComponent(tradeDate)}&va_pct=0.70`;
                     if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
@@ -900,7 +1088,7 @@
                     }
                     Object.assign(cachedDvaBreachesMap, data.breaches_by_symbol || {});
 
-                    applyVaBucketView();
+                    applyVaBucketView(true);
 
                     const bm = data.batch_meta || {};
                     const rem = Number(bm.deferred_remaining || 0);
@@ -910,14 +1098,13 @@
                     if (rem <= 0 || Number(bm.fetched_now || 0) === 0) {
                         break;
                     }
-                    if (statusMsg) {
-                        statusMsg.textContent = `S3 Footprint Scan: ${evalTot} / ${uniTot} evaluated (${rem} remaining)...`;
-                    }
+                    setVaStatus(`${tradeDate}: Scanning dVA (${evalTot}/${uniTot})...`);
                 }
             } catch (err) {
-                if (statusMsg) statusMsg.textContent = `dVA breach scan error: ${err.message}`;
+                setVaStatus(`${tradeDate}: dVA scan error — ${err.message}`);
             } finally {
                 dvaScanRunning = false;
+                await releaseScreenWakeLock();
                 if (progressBar) progressBar.classList.add('hidden');
                 if (stopBtn) {
                     stopBtn.classList.add('hidden');
@@ -1020,8 +1207,7 @@
             }
         }
 
-        function applyVaBucketView() {
-            const statusMsg = document.getElementById('vaStatusMsg');
+        function applyVaBucketView(silentStatus = false) {
             if (!cachedVaBucketsData) return;
 
             updateVaSortIcons();
@@ -1073,32 +1259,31 @@
             renderVaBucketRows('vaBucketBelowBody', filtBelow);
             renderVaBucketRows('vaBucketBetweenBody', filtBetween);
 
-            const hasFilter = Boolean(cleanQuery) || (camFilter && camFilter !== 'ALL') || (dvaFilter && dvaFilter !== 'ALL');
-            if (statusMsg && hasFilter && !dvaScanRunning) {
-                const totalMatches = filtAbove.length + filtBelow.length + filtBetween.length;
-                const descParts = [];
-                if (cleanQuery) descParts.push(`Symbol='${cleanQuery}'`);
-                if (camFilter && camFilter !== 'ALL') descParts.push(`CamTag='${camFilter}'`);
-                if (dvaFilter && dvaFilter !== 'ALL') {
-                    const checkedCnt = Object.keys(useDvaMap).length;
-                    descParts.push(`dVA='${dvaFilter}' (S3 scanned: ${checkedCnt})`);
-                }
-                const filterDesc = descParts.join(' & ');
-                if (totalMatches === 0) {
-                    statusMsg.textContent = `Filter (${filterDesc}): 0 matching stocks in loaded data for ${cachedVaBucketsData.trade_date}.`;
-                } else {
-                    statusMsg.textContent = `Filter (${filterDesc}): Showing ${totalMatches} matching stock(s) for ${cachedVaBucketsData.trade_date}.`;
-                }
-            } else if (statusMsg && !hasFilter && !dvaScanRunning) {
-                const bm = cachedVaBucketsData.batch_meta || {};
-                statusMsg.textContent = `Completed ${cachedVaBucketsData.trade_date} against T-1 (${cachedVaBucketsData.prev_trading_date}). Deferred remaining: ${bm.deferred_remaining || 0}.`;
+            if (silentStatus || dvaScanRunning || vaUniversalSyncRunning) return;
+
+            const tDate = cachedVaBucketsData.trade_date;
+            const totalMatches = filtAbove.length + filtBelow.length + filtBetween.length;
+            const uniTotal = Number(cachedVaBucketsData.universe?.total_universe_count || 0);
+            const bm = cachedVaBucketsData.batch_meta || {};
+            const cachedCnt = Number(bm.cache_hits || 0) + Number(bm.computed_now || 0);
+            const deferred = Number(bm.deferred_remaining || 0);
+
+            const parts = [];
+            if (cleanQuery) parts.push(`Sym:${cleanQuery}`);
+            if (camFilter && camFilter !== 'ALL') parts.push(`Cam:${camFilter}`);
+            if (dvaFilter && dvaFilter !== 'ALL') parts.push(`dVA:${dvaFilter} (${Object.keys(useDvaMap).length} scanned)`);
+
+            if (parts.length > 0) {
+                setVaStatus(`${tDate} [${parts.join(', ')}]: ${totalMatches} match(es).`);
+            } else {
+                const remTxt = deferred > 0 ? ` | ${deferred} uncached (click Sync)` : '';
+                setVaStatus(`${tDate}: ${totalMatches} stocks loaded (${cachedCnt}/${uniTotal || cachedCnt} cached)${remTxt}.`);
             }
         }
 
         function searchVaLoadedSymbol() {
-            const statusMsg = document.getElementById('vaStatusMsg');
             if (!cachedVaBucketsData) {
-                if (statusMsg) statusMsg.textContent = 'Load data first by clicking Analyze before searching.';
+                setVaStatus('Click Analyze or Sync first.');
                 return;
             }
             applyVaBucketView();
@@ -1150,7 +1335,7 @@
                         <td class="px-2.5 py-2 font-mono text-right text-slate-200 whitespace-nowrap">${Number(r.first_5m_close || 0).toFixed(2)}</td>
                         <td class="px-2.5 py-2 font-mono text-right text-slate-400 whitespace-nowrap">${Number(r.prev_vah || 0).toFixed(2)} / ${Number(r.prev_poc || 0).toFixed(2)} / ${Number(r.prev_val || 0).toFixed(2)}</td>
                         <td class="px-2.5 py-2 font-mono text-right whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${camBadgeClass}">${escapeHtml(camTag)}</span></td>
-                        <td class="px-2 py-2 text-center whitespace-nowrap">
+                        <td class="px-2.5 py-2 text-center whitespace-nowrap">
                             <button type="button" onclick="openProfileChartModal('${escapeHtml(cleanSym)}', '${escapeHtml(chartDate)}')" title="Open Developing Profile & Camarilla Chart" class="inline-flex items-center justify-center p-1 rounded bg-slate-800 hover:bg-orange-600 text-orange-300 hover:text-white border border-slate-700 transition">
                                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
@@ -1168,24 +1353,22 @@
             initVaBucketsDate();
             const isoDate = document.getElementById('vaTradeDateInput').value;
             const tradeDate = formatDateToDDMMYYYY(isoDate);
-            const batchSize = document.getElementById('vaBatchSizeInput').value || '25';
             const forceRecalc = Boolean(document.getElementById('vaForceRecalcCheck')?.checked);
-            const statusMsg = document.getElementById('vaStatusMsg');
             const progressBar = document.getElementById('vaProgressBar');
             const btn = document.getElementById('btnAnalyzeVaBuckets');
 
             if (!tradeDate) {
-                if (statusMsg) statusMsg.textContent = 'Please select a valid trade date.';
+                setVaStatus('Please select a valid trade date.');
                 return;
             }
 
             const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
             if (progressBar) progressBar.classList.remove('hidden');
             if (btn) btn.disabled = true;
-            if (statusMsg) statusMsg.textContent = `Categorizing F&O stocks for ${tradeDate} (force_recalculate=${forceRecalc})...`;
+            setVaStatus(`${tradeDate}: Loading buckets...`);
 
             try {
-                let url = `${PROFILES_API_URL}?req_type=value_area_open&trade_date=${encodeURIComponent(tradeDate)}&batch_size=${encodeURIComponent(batchSize)}&force_recalculate=${forceRecalc}`;
+                let url = `${PROFILES_API_URL}?req_type=value_area_open&trade_date=${encodeURIComponent(tradeDate)}&batch_size=${VA_BUCKET_BATCH_SIZE}&force_recalculate=${forceRecalc}`;
                 if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
 
                 const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
@@ -1193,30 +1376,18 @@
                 const data = await resp.json();
 
                 cachedVaBucketsData = data;
-
-                const uni = data.universe || {};
-                const bm = data.batch_meta || {};
-                document.getElementById('vaUniverseMeta').textContent =
-                    `Universe: ${uni.total_universe_count || 0} stocks | Synced: ${uni.synced_at_ist || 'Not synced'}`;
-                document.getElementById('vaCacheMeta').textContent =
-                    `T (${data.trade_date}) vs T-1 (${data.prev_trading_date}) | Cache Hits: ${bm.cache_hits || 0} | Computed: ${bm.computed_now || 0} | Deferred: ${bm.deferred_remaining || 0}`;
-
                 applyVaBucketView();
 
-                const activeSearch = (document.getElementById('vaSymbolSearchInput')?.value || '').trim();
                 const activeDva = (document.getElementById('vaDvaBreachFilter')?.value || 'ALL').trim();
-                if (statusMsg && !activeSearch && activeDva === 'ALL') {
-                    statusMsg.textContent = `Completed ${tradeDate} against T-1 (${data.prev_trading_date}). Deferred remaining: ${bm.deferred_remaining || 0}.`;
-                }
                 if (activeDva !== 'ALL') {
                     if (cachedDvaBreachesDate !== data.trade_date) {
                         cachedDvaBreachesMap = {};
                         cachedDvaBreachesDate = data.trade_date;
                     }
-                    scanDvaBreachesForDate(data.trade_date);
+                    await scanDvaBreachesForDate(data.trade_date);
                 }
             } catch (err) {
-                if (statusMsg) statusMsg.textContent = `Value Area analysis error: ${err.message}`;
+                setVaStatus(`${tradeDate}: Analyze error — ${err.message}`);
             } finally {
                 if (progressBar) progressBar.classList.add('hidden');
                 if (btn) btn.disabled = false;
@@ -1578,6 +1749,10 @@
                     btnVaBuckets.classList.add('bg-orange-600', 'text-white');
                 }
                 initVaBucketsDate();
+                if (!cachedVaBucketsData) {
+                    const td = formatDateToDDMMYYYY(document.getElementById('vaTradeDateInput')?.value || '');
+                    if (td) checkVaDateCacheStatus(td);
+                }
             } else {
                 tabAuth.classList.remove('hidden');
                 container.classList.remove('max-w-5xl');
