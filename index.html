@@ -914,6 +914,36 @@
             if (stopBtn) stopBtn.disabled = true;
         }
 
+        const FOOTPRINT_CACHE_BUCKET_NAME = 'br-tech-quant-footprint-cache';
+
+        function confirmForceRecalculate(actionLabel, tradeDate) {
+            const forceEl = document.getElementById('vaForceRecalcCheck');
+            if (!forceEl || !forceEl.checked) {
+                return true;
+            }
+
+            const dateLabel = tradeDate || 'selected date';
+            const promptText = [
+                `Force Recalculate is ENABLED for ${actionLabel} (${dateLabel}).`,
+                '',
+                `Batch-level FYERS fetch & validation will run first; if all symbols pass, current S3 cache versions in "${FOOTPRINT_CACHE_BUCKET_NAME}" will be overwritten (prior versions remain recoverable via S3 Versioning). If FYERS data is missing/invalid, S3 is left untouched.`,
+                '',
+                'Proceed with Force Recalculate?'
+            ].join('\n');
+
+            const confirmed = window.confirm(promptText);
+            if (!confirmed) {
+                setVaStatus(
+                    `${dateLabel}: ${actionLabel} cancelled — Force Recalculate remains checked so you can uncheck it.`
+                );
+                try {
+                    forceEl.focus();
+                } catch (_) {}
+                return false;
+            }
+            return true;
+        }
+
         async function runUniversalMoneyZoneSync() {
             if (vaUniversalSyncRunning || dvaScanRunning) return;
             initVaBucketsDate();
@@ -925,6 +955,9 @@
             }
 
             const forceRecalc = Boolean(document.getElementById('vaForceRecalcCheck')?.checked);
+            if (!confirmForceRecalculate('Sync', tradeDate)) {
+                return;
+            }
             const syncBtn = document.getElementById('btnUniversalSync');
             const analyzeBtn = document.getElementById('btnAnalyzeVaBuckets');
             const stopBtn = document.getElementById('btnStopDvaScan');
@@ -1359,6 +1392,10 @@
 
             if (!tradeDate) {
                 setVaStatus('Please select a valid trade date.');
+                return;
+            }
+
+            if (!confirmForceRecalculate('Analyze', tradeDate)) {
                 return;
             }
 
