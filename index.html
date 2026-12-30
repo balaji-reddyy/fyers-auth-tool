@@ -580,8 +580,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.13.0</strong></span>
-            <span>Chart Header: Live Hover Candle % Change Badge Next to Day %</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.14.0</strong></span>
+            <span>Chart: Star Lines for T-1 VAH (#69F0AE) &amp; T-1 VAL (#FFAB91)</span>
         </footer>
     </div>
 
@@ -648,14 +648,14 @@
                 <label class="flex items-center gap-1 cursor-pointer text-yellow-300">
                     <input type="checkbox" id="ind_dev_poc" checked onchange="renderDevelopingVaChart()" class="accent-yellow-400"> dPOC (Yellow)
                 </label>
-                <label class="flex items-center gap-1 cursor-pointer text-amber-300">
-                    <input type="checkbox" id="ind_prev_vah" onchange="renderDevelopingVaChart()" class="accent-amber-400"> T-1 VAH
+                <label class="flex items-center gap-1 cursor-pointer text-[#69F0AE]">
+                    <input type="checkbox" id="ind_prev_vah" onchange="renderDevelopingVaChart()" class="accent-[#69F0AE]"> T-1 VAH
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-amber-200">
                     <input type="checkbox" id="ind_prev_poc" onchange="renderDevelopingVaChart()" class="accent-amber-300"> T-1 POC
                 </label>
-                <label class="flex items-center gap-1 cursor-pointer text-orange-300">
-                    <input type="checkbox" id="ind_prev_val" onchange="renderDevelopingVaChart()" class="accent-orange-400"> T-1 VAL
+                <label class="flex items-center gap-1 cursor-pointer text-[#FFAB91]">
+                    <input type="checkbox" id="ind_prev_val" onchange="renderDevelopingVaChart()" class="accent-[#FFAB91]"> T-1 VAL
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-white">
                     <input type="checkbox" id="ind_prev_high" checked onchange="renderDevelopingVaChart()" class="accent-white"> T-1 High
@@ -2967,11 +2967,33 @@
                 ctx.restore();
             };
 
+            const drawStarHLine = (val, color, label) => {
+                const num = Number(val);
+                if (!num) return;
+                const y = yOf(num);
+                if (y < padT + 4 || y > h - padB - 4) return;
+                ctx.save();
+                ctx.fillStyle = color;
+                ctx.font = 'bold 11px monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                for (let sx = padL + 6; sx <= w - padR - 6; sx += 14) {
+                    ctx.fillText('*', sx, y + 1);
+                }
+                ctx.restore();
+                ctx.save();
+                ctx.fillStyle = color;
+                ctx.font = '11px monospace';
+                ctx.textAlign = 'left';
+                ctx.fillText(`${label} ${num.toFixed(1)}`, w - padR + 5, y + 3);
+                ctx.restore();
+            };
+
             if (showPrevHigh) drawHLine(pva.prev_day_high, '#ffffff', [3, 4], 'T-1 H', 3.4);
             if (showPrevLow) drawHLine(pva.prev_day_low, '#00FFFF', [3, 4], 'T-1 L', 3.4);
-            if (showPrevVah) drawHLine(pva.vah, '#f59e0b', [2, 4], 'T-1 VAH');
+            if (showPrevVah) drawStarHLine(pva.vah, '#69F0AE', 'T-1 VAH');
             if (showPrevPoc) drawHLine(pva.poc, '#fde047', [2, 4], 'T-1 POC');
-            if (showPrevVal) drawHLine(pva.val, '#fb923c', [2, 4], 'T-1 VAL');
+            if (showPrevVal) drawStarHLine(pva.val, '#FFAB91', 'T-1 VAL');
 
             if (showCamH3L3) {
                 drawHLine(cam.h3, '#facc15', [2, 4], 'H3');
