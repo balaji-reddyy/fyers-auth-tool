@@ -580,8 +580,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.15.3</strong></span>
-            <span>Chart: Coalesced Footprint Histogram Cells, Compact K/M Labels &amp; 8-Bar Default Window</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.15.4</strong></span>
+            <span>Chart: Auto-Fit Y-Scale for Visible Footprint Ladders &amp; FYERS Smart Charts Cell Layout</span>
         </footer>
     </div>
 
@@ -3067,11 +3067,26 @@
             const padL = 72, padR = 96, padT = 24, padB = 38;
             const plotW = w - padL - padR, plotH = h - padT - padB;
 
+            const isHistMode = (getActiveChartMode() === 'histogram');
             const prices = [];
             bars.forEach(b => { prices.push(Number(b.high), Number(b.low)); });
-            if (showDevVah) bars.forEach(b => prices.push(Number(b.dev_vah)));
-            if (showDevVal) bars.forEach(b => prices.push(Number(b.dev_val)));
-            if (showDevPoc) bars.forEach(b => prices.push(Number(b.dev_poc)));
+            if (isHistMode && cachedVolumeHistogramData && cachedVolumeHistogramData.status === 'ok') {
+                const visEpochs = new Set(bars.map(b => Number(b.epoch)));
+                const visTimes = new Set(bars.map(b => String(b.time_ist || '')));
+                (cachedVolumeHistogramData.bars || []).forEach(hb => {
+                    if (visEpochs.has(Number(hb.epoch)) || visTimes.has(String(hb.time_ist || ''))) {
+                        (hb.rows || []).forEach(r => {
+                            if (Number(r.price_high) > 0) prices.push(Number(r.price_high));
+                            if (Number(r.price_low) > 0) prices.push(Number(r.price_low));
+                        });
+                    }
+                });
+            }
+            if (!isHistMode) {
+                if (showDevVah) bars.forEach(b => prices.push(Number(b.dev_vah)));
+                if (showDevVal) bars.forEach(b => prices.push(Number(b.dev_val)));
+                if (showDevPoc) bars.forEach(b => prices.push(Number(b.dev_poc)));
+            }
 
             const pva = data.prev_va || {};
             const cam = pva.camarilla || {};
@@ -3157,8 +3172,8 @@
                 ctx.restore();
             };
 
-            if (showDevVah) drawBand('dev_vah', 'dev_poc', 'rgba(16, 185, 129, 0.16)', '#10b981', 'dev_vah');
-            if (showDevVal) drawBand('dev_poc', 'dev_val', 'rgba(244, 63, 94, 0.16)', '#fb7185', 'dev_val');
+            if (!isHistMode && showDevVah) drawBand('dev_vah', 'dev_poc', 'rgba(16, 185, 129, 0.16)', '#10b981', 'dev_vah');
+            if (!isHistMode && showDevVal) drawBand('dev_poc', 'dev_val', 'rgba(244, 63, 94, 0.16)', '#fb7185', 'dev_val');
 
             // Horizontal straight dotted lines: T-1 High/Low, VA & Camarilla
             const drawHLine = (val, color, dash, label, lineWidth = 1.3) => {
@@ -3268,9 +3283,9 @@
                             ctx.fillText(`Δ ${deltaVal >= 0 ? '+' : ''}${fmtCompact(deltaVal)}`, cx, padT - 4);
                         }
 
-                        // Coalesce adjacent footprint rows when vertical pixel height is too small for text
+                        // Group adjacent footprint buckets only when individual bucket height is smaller than minCellPx
                         const rawRows = (hb && Array.isArray(hb.rows)) ? hb.rows : [];
-                        const minCellPx = 13;
+                        const minCellPx = 15;
                         const mergedRows = [];
                         for (const r of rawRows) {
                             const rTop = yOf(r.price_high);
@@ -3281,7 +3296,7 @@
                                 mergedRows.push({ yTop: rTop, yBot: rBot, bv, sv });
                             } else {
                                 const prev = mergedRows[mergedRows.length - 1];
-                                if ((prev.yBot - prev.yTop) < minCellPx || Math.abs(rTop - prev.yBot) < minCellPx * 0.65) {
+                                if ((prev.yBot - prev.yTop) < minCellPx) {
                                     prev.yTop = Math.min(prev.yTop, rTop);
                                     prev.yBot = Math.max(prev.yBot, rBot);
                                     prev.bv += bv;
@@ -3293,37 +3308,58 @@
                         }
 
                         const maxRowVol = Math.max(1, ...mergedRows.map(r => Math.max(r.bv, r.sv)));
-                        const spineW = Math.max(3, Math.min(5, colW * 0.06));
-                        const halfW = Math.max(6, (colW - spineW - 4) * 0.48);
-
-                        // Backdrop plate per column so VA bands don't bleed through cells
-                        ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
-                        ctx.fillRect(cx - halfW - 2, padT, halfW * 2 + 4, plotH);
+                        const spineW = Math.max(4, Math.min(6, colW * 0.06));
+                        const halfW = Math.max(8, (colW - spineW - 4) * 0.48);
 
                         mergedRows.forEach(r => {
                             const yTop = Math.max(padT, r.yTop);
                             const yBot = Math.min(padT + plotH, r.yBot);
                             const rowH = Math.max(3, yBot - yTop);
+                            const cellH = Math.max(2, rowH - 1.5);
                             const sFrac = Math.min(1, r.sv / maxRowVol);
                             const bFrac = Math.min(1, r.bv / maxRowVol);
 
-                            // Left: Sell cell
-                            ctx.fillStyle = `rgba(185, 28, 28, ${0.24 + sFrac * 0.58})`;
-                            ctx.fillRect(cx - spineW * 0.5 - 1 - halfW, yTop, halfW, Math.max(1.5, rowH - 1));
-                            // Right: Buy cell
-                            ctx.fillStyle = `rgba(15, 118, 110, ${0.24 + bFrac * 0.58})`;
-                            ctx.fillRect(cx + spineW * 0.5 + 1, yTop, halfW, Math.max(1.5, rowH - 1));
+                            const sellX = cx - spineW * 0.5 - 1 - halfW;
+                            const buyX = cx + spineW * 0.5 + 1;
 
-                            if (showFullHeaders && rowH >= 12) {
+                            // Left: Sell cell (dark maroon base + intensity fill)
+                            ctx.fillStyle = r.sv === 0
+                                ? 'rgba(69, 10, 10, 0.55)'
+                                : `rgba(185, 28, 28, ${0.28 + sFrac * 0.62})`;
+                            ctx.fillRect(sellX, yTop, halfW, cellH);
+                            ctx.strokeStyle = 'rgba(244, 63, 94, 0.25)';
+                            ctx.lineWidth = 0.7;
+                            ctx.strokeRect(sellX, yTop, halfW, cellH);
+                            if (sFrac >= 0.75 && r.sv > 0) {
+                                ctx.fillStyle = '#fb7185';
+                                ctx.fillRect(sellX, yTop, 2.5, cellH);
+                            }
+
+                            // Right: Buy cell (dark teal base + intensity fill)
+                            ctx.fillStyle = r.bv === 0
+                                ? 'rgba(4, 47, 46, 0.55)'
+                                : `rgba(13, 148, 136, ${0.28 + bFrac * 0.62})`;
+                            ctx.fillRect(buyX, yTop, halfW, cellH);
+                            ctx.strokeStyle = 'rgba(20, 184, 166, 0.25)';
+                            ctx.lineWidth = 0.7;
+                            ctx.strokeRect(buyX, yTop, halfW, cellH);
+                            if (bFrac >= 0.75 && r.bv > 0) {
+                                ctx.fillStyle = '#34d399';
+                                ctx.fillRect(buyX + halfW - 2.5, yTop, 2.5, cellH);
+                            }
+
+                            if (showFullHeaders && cellH >= 11) {
                                 ctx.fillStyle = '#f8fafc';
-                                ctx.fillText(fmtCompact(r.sv), cx - spineW * 0.5 - 1 - halfW * 0.5, yTop + rowH * 0.5 + 3);
-                                ctx.fillText(fmtCompact(r.bv), cx + spineW * 0.5 + 1 + halfW * 0.5, yTop + rowH * 0.5 + 3);
+                                ctx.font = 'bold 10px monospace';
+                                ctx.fillText(fmtCompact(r.sv), sellX + halfW * 0.5, yTop + cellH * 0.5 + 3.5);
+                                ctx.fillText(fmtCompact(r.bv), buyX + halfW * 0.5, yTop + cellH * 0.5 + 3.5);
+                                ctx.font = '9px monospace';
                             }
                         });
 
                         // Center thin OHLC candle spine between Sell and Buy columns
                         ctx.strokeStyle = bull ? '#34d399' : '#fb7185';
-                        ctx.lineWidth = 1.4;
+                        ctx.lineWidth = 1.6;
                         ctx.beginPath();
                         ctx.moveTo(cx, yOf(hi));
                         ctx.lineTo(cx, yOf(lo));
@@ -3334,12 +3370,14 @@
 
                         if (showFullHeaders) {
                             ctx.fillStyle = '#94a3b8';
-                            ctx.fillText('Sell', cx - halfW * 0.55, h - padB + 10);
-                            ctx.fillText('Buy', cx + halfW * 0.55, h - padB + 10);
+                            ctx.fillText('Total Sell', cx - halfW * 0.55, h - padB + 10);
+                            ctx.fillText('Total Buy', cx + halfW * 0.55, h - padB + 10);
                             ctx.fillStyle = '#fb7185';
-                            ctx.fillText(fmtCompact(sellTot), cx - halfW * 0.55, h - padB + 20);
+                            ctx.font = 'bold 10px monospace';
+                            ctx.fillText(fmtCompact(sellTot), cx - halfW * 0.55, h - padB + 21);
                             ctx.fillStyle = '#34d399';
-                            ctx.fillText(fmtCompact(buyTot), cx + halfW * 0.55, h - padB + 20);
+                            ctx.fillText(fmtCompact(buyTot), cx + halfW * 0.55, h - padB + 21);
+                            ctx.font = '9px monospace';
                         } else if (showCompactHeaders) {
                             ctx.fillStyle = '#fb7185';
                             ctx.fillText(`S:${fmtCompact(sellTot)}`, cx, h - padB + 10);
@@ -3410,7 +3448,7 @@
             }
 
             // Developing POC Yellow stepped line
-            if (showDevPoc) {
+            if (!isHistMode && showDevPoc) {
                 ctx.save();
                 ctx.strokeStyle = '#facc15';
                 ctx.lineWidth = 2.2;
