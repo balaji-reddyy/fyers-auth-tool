@@ -580,8 +580,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.15.1</strong></span>
-            <span>Chart: Candle vs S3 Volume Histogram (1-7 Ticks), Axis Y-Zoom, Collapsible Vol/CVD</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.15.2</strong></span>
+            <span>Chart: Header Mode/Ticks/Hide Vol-CVD Controls &amp; Reliable Candle/Histogram Switching</span>
         </footer>
     </div>
 
@@ -593,7 +593,27 @@
                     <h3 id="chartModalTitle" class="text-base font-bold text-orange-400">Chart</h3>
                     <p id="chartModalSubtitle" class="text-[11px] font-mono text-slate-400">T-1 VAH/POC/VAL (dotted) • dVAH (green band) • dVAL (red band) • dPOC (yellow) • Cam H3-L5</p>
                 </div>
-                <div class="flex items-center gap-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <div class="flex items-center gap-1 bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-mono">
+                        <span class="text-slate-400">Mode:</span>
+                        <select id="chartModeHeaderSelect" onchange="syncChartModeFromHeader(this.value)" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono text-orange-300">
+                            <option value="candle" selected>Candle</option>
+                            <option value="histogram">Volume Histogram</option>
+                        </select>
+                        <span class="text-slate-400 ml-1">Ticks:</span>
+                        <select id="histTickHeaderSelect" onchange="syncHistTicksFromHeader(this.value)" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono text-cyan-300">
+                            <option value="1">1</option>
+                            <option value="2">2</option>
+                            <option value="3" selected>3</option>
+                            <option value="4">4</option>
+                            <option value="5">5</option>
+                            <option value="6">6</option>
+                            <option value="7">7</option>
+                        </select>
+                        <label class="flex items-center gap-1 cursor-pointer text-slate-300 ml-1.5">
+                            <input type="checkbox" id="ind_hide_subpanel_hdr" onchange="syncHideSubpanelFromHeader(this.checked)" class="accent-orange-500"> Hide Vol/CVD
+                        </label>
+                    </div>
                     <button type="button" id="btnChartMeasureToggle" onclick="toggleChartMeasureMode()" title="Measure Price & % (Drag A to B)" aria-label="Measure Price & % (Drag A to B)" class="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 transition">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"></path>
@@ -606,7 +626,7 @@
                     <button type="button" onclick="resetChartViewport(true)" title="Reset Horizontal & Vertical Zoom (or Double-Click Chart)" aria-label="Reset Zoom" class="px-2 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-[11px] font-mono font-semibold text-slate-200 transition">
                         1:1
                     </button>
-                    <button type="button" onclick="fetchDevelopingVaChart()" title="Reload Chart" aria-label="Reload Chart" class="p-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white transition">
+                    <button type="button" onclick="reloadActiveChart()" title="Reload Chart" aria-label="Reload Chart" class="p-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white transition">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="23 4 23 10 17 10"></polyline>
                             <polyline points="1 20 1 14 7 14"></polyline>
@@ -2486,6 +2506,10 @@
             activeChartDate = String(tradeDateStr || '').trim();
             const modal = document.getElementById('profileChartModal');
             updateChartModalHeaderTitle(lookupCachedBucketDayPct(activeChartSymbol, activeChartDate));
+            setChartModeUi('candle');
+            cachedVolumeHistogramData = null;
+            volumeHistogramLoading = false;
+            volumeHistogramError = '';
             crosshairState.active = false;
             resetMeasureState(true);
             hideChartTooltip();
@@ -2853,19 +2877,61 @@
 
 
         let cachedVolumeHistogramData = null;
+        let volumeHistogramLoading = false;
+        let volumeHistogramError = '';
         let yAxisDragState = { active: false, startY: 0, origZoom: 1.0 };
 
         function getActiveChartMode() {
-            return (document.getElementById('chartModeSelect')?.value || 'candle');
+            const hdrVal = document.getElementById('chartModeHeaderSelect')?.value;
+            const barVal = document.getElementById('chartModeSelect')?.value;
+            return (hdrVal || barVal || 'candle');
+        }
+
+        function setChartModeUi(mode) {
+            const normalized = mode === 'histogram' ? 'histogram' : 'candle';
+            const hdrSel = document.getElementById('chartModeHeaderSelect');
+            const barSel = document.getElementById('chartModeSelect');
+            if (hdrSel && hdrSel.value !== normalized) hdrSel.value = normalized;
+            if (barSel && barSel.value !== normalized) barSel.value = normalized;
         }
 
         function getSelectedTickMultiplier() {
-            const v = parseInt(document.getElementById('histTickMultiplier')?.value || '3', 10);
+            const raw = document.getElementById('histTickHeaderSelect')?.value || document.getElementById('histTickMultiplier')?.value || '3';
+            const v = parseInt(raw, 10);
             return Number.isFinite(v) ? Math.max(1, Math.min(7, v)) : 3;
         }
 
-        function toggleChartSubpanelVisibility() {
-            const hide = Boolean(document.getElementById('ind_hide_subpanel')?.checked);
+        function setTickMultiplierUi(mult) {
+            const val = String(Math.max(1, Math.min(7, parseInt(mult, 10) || 3)));
+            const hdrSel = document.getElementById('histTickHeaderSelect');
+            const barSel = document.getElementById('histTickMultiplier');
+            if (hdrSel && hdrSel.value !== val) hdrSel.value = val;
+            if (barSel && barSel.value !== val) barSel.value = val;
+        }
+
+        function syncChartModeFromHeader(val) {
+            setChartModeUi(val);
+            onChartModeChanged();
+        }
+
+        function syncHistTicksFromHeader(val) {
+            setTickMultiplierUi(val);
+            onHistTickMultiplierChanged();
+        }
+
+        function syncHideSubpanelFromHeader(checked) {
+            const barCb = document.getElementById('ind_hide_subpanel');
+            if (barCb) barCb.checked = Boolean(checked);
+            toggleChartSubpanelVisibility();
+        }
+
+        function toggleChartSubpanelVisibility(explicitState = null) {
+            const barCb = document.getElementById('ind_hide_subpanel');
+            const hdrCb = document.getElementById('ind_hide_subpanel_hdr');
+            const hide = explicitState !== null ? Boolean(explicitState) : Boolean(barCb?.checked);
+            if (barCb) barCb.checked = hide;
+            if (hdrCb) hdrCb.checked = hide;
+
             const wrap = document.getElementById('chartSubpanelWrap');
             const mainCanvas = document.getElementById('mpPopoutCanvas');
             if (wrap) {
@@ -2879,9 +2945,24 @@
             renderDevelopingVaChart();
         }
 
+        async function reloadActiveChart() {
+            await fetchDevelopingVaChart();
+            if (getActiveChartMode() === 'histogram') {
+                await fetchVolumeHistogramChart();
+            }
+        }
+
         async function onChartModeChanged() {
             const mode = getActiveChartMode();
+            setChartModeUi(mode);
             if (mode === 'histogram') {
+                // Auto-focus a readable recent candle window (last 18 bars) if full session is currently shown so footprint cells are legible immediately
+                const allBars = cachedDevVaChartData?.bars || [];
+                if (allBars.length > 20 && chartViewState.startIdx === 0 && chartViewState.endIdx >= allBars.length - 1) {
+                    chartViewState.startIdx = Math.max(0, allBars.length - 18);
+                    chartViewState.endIdx = allBars.length - 1;
+                }
+                renderDevelopingVaChart();
                 await fetchVolumeHistogramChart();
             } else {
                 renderDevelopingVaChart();
@@ -2889,6 +2970,8 @@
         }
 
         async function onHistTickMultiplierChanged() {
+            const mult = getSelectedTickMultiplier();
+            setTickMultiplierUi(mult);
             if (getActiveChartMode() === 'histogram') {
                 await fetchVolumeHistogramChart();
             }
@@ -2898,11 +2981,17 @@
             if (!activeChartSymbol || !activeChartDate) return;
             const prog = document.getElementById('chartModalProgressBar');
             const status = document.getElementById('chartModalStatus');
+            const hudC = document.getElementById('hudCandleInfo');
             const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
             const mult = getSelectedTickMultiplier();
 
+            volumeHistogramLoading = true;
+            volumeHistogramError = '';
             if (prog) prog.classList.remove('hidden');
-            if (status) status.textContent = `Loading S3 Volume Histogram (${mult} ticks) for ${activeChartSymbol} (${activeChartDate})...`;
+            const loadMsg = `Loading S3 Volume Histogram (${mult} ticks) for ${activeChartSymbol} (${activeChartDate})...`;
+            if (status) status.textContent = loadMsg;
+            if (hudC) hudC.textContent = loadMsg;
+            renderDevelopingVaChart();
 
             try {
                 let url = `${PROFILES_API_URL}?req_type=volume_histogram&symbol=${encodeURIComponent(activeChartSymbol)}&trade_date=${encodeURIComponent(activeChartDate)}&tick_multiplier=${mult}`;
@@ -2914,15 +3003,23 @@
                 cachedVolumeHistogramData = data;
 
                 if (data.status !== 'ok') {
-                    if (status) status.textContent = data.message || 'S3 footprint cache miss for histogram.';
+                    volumeHistogramError = data.message || data.error || 'S3 footprint cache miss for histogram.';
+                    if (status) status.textContent = volumeHistogramError;
+                    if (hudC) hudC.textContent = volumeHistogramError;
                 } else {
-                    if (status) status.textContent = `S3 Histogram: ${data.bar_count || 0} bars | Ref Prev Close ${data.ref_prev_close} | Tick ${data.base_tick_size} x ${data.tick_multiplier} = ${data.bucket_width}`;
+                    volumeHistogramError = '';
+                    const okMsg = `S3 Histogram: ${data.bar_count || 0} bars | Ref Prev Close ${data.ref_prev_close} | Tick ${data.base_tick_size} x ${data.tick_multiplier} = ${data.bucket_width}`;
+                    if (status) status.textContent = okMsg;
+                    if (hudC) hudC.textContent = okMsg;
                 }
-                renderDevelopingVaChart();
             } catch (err) {
-                if (status) status.textContent = `Histogram error: ${err.message}`;
+                volumeHistogramError = `Histogram error: ${err.message}`;
+                if (status) status.textContent = volumeHistogramError;
+                if (hudC) hudC.textContent = volumeHistogramError;
             } finally {
+                volumeHistogramLoading = false;
                 if (prog) prog.classList.add('hidden');
+                renderDevelopingVaChart();
             }
         }
 
@@ -3123,85 +3220,110 @@
             }
 
             // Volume Histogram (S3-backed FYERS Smart Charts footprint ladder) vs Candlesticks
-            if (getActiveChartMode() === 'histogram' && cachedVolumeHistogramData && cachedVolumeHistogramData.status === 'ok') {
-                const hBarsMap = {};
-                (cachedVolumeHistogramData.bars || []).forEach(hb => { hBarsMap[Number(hb.epoch)] = hb; });
-                const colW = Math.max(28, stepX * 0.88);
-                bars.forEach((b, i) => {
-                    const cx = xOf(i);
-                    const hb = hBarsMap[Number(b.epoch)];
-                    const sellTot = hb ? Number(hb.total_sell || 0) : Number(b.sell_volume || 0);
-                    const buyTot = hb ? Number(hb.total_buy || 0) : Number(b.buy_volume || 0);
-                    const deltaVal = hb ? Number(hb.delta || 0) : Number(b.delta || 0);
-                    const cumDeltaVal = hb ? Number(hb.cum_delta || 0) : Number(b.cum_delta || 0);
-                    const o = Number(b.open), c = Number(b.close), hi = Number(b.high), lo = Number(b.low);
-                    const bull = c >= o;
-
-                    ctx.save();
-                    ctx.font = '9px monospace';
-                    ctx.textAlign = 'center';
-                    ctx.fillStyle = '#94a3b8';
-                    ctx.fillText('Delta', cx - colW * 0.22, padT - 13);
-                    ctx.fillText('Cum Δ', cx + colW * 0.22, padT - 13);
-                    ctx.fillStyle = deltaVal >= 0 ? '#34d399' : '#fb7185';
-                    ctx.fillText(`${deltaVal >= 0 ? '+' : ''}${deltaVal}`, cx - colW * 0.22, padT - 3);
-                    ctx.fillStyle = cumDeltaVal >= 0 ? '#34d399' : '#fb7185';
-                    ctx.fillText(`${cumDeltaVal}`, cx + colW * 0.22, padT - 3);
-
-                    const rows = (hb && Array.isArray(hb.rows)) ? hb.rows : [];
-                    const maxRowVol = Math.max(1, ...rows.map(r => Math.max(Number(r.buy_vol || 0), Number(r.sell_vol || 0))));
-                    const spineW = 4;
-                    const halfW = Math.max(10, (colW - spineW - 4) * 0.48);
-
-                    rows.forEach(r => {
-                        const yTop = yOf(r.price_high);
-                        const yBot = yOf(r.price_low);
-                        const rowH = Math.max(2, yBot - yTop);
-                        const bv = Number(r.buy_vol || 0);
-                        const sv = Number(r.sell_vol || 0);
-                        const sFrac = Math.min(1, sv / maxRowVol);
-                        const bFrac = Math.min(1, bv / maxRowVol);
-
-                        // Left: Sell cell
-                        ctx.fillStyle = `rgba(220, 38, 38, ${0.16 + sFrac * 0.62})`;
-                        ctx.fillRect(cx - spineW * 0.5 - 1 - halfW, yTop, halfW, Math.max(1, rowH - 1));
-                        // Right: Buy cell
-                        ctx.fillStyle = `rgba(16, 185, 129, ${0.16 + bFrac * 0.62})`;
-                        ctx.fillRect(cx + spineW * 0.5 + 1, yTop, halfW, Math.max(1, rowH - 1));
-
-                        if (rowH >= 12) {
-                            ctx.fillStyle = '#f8fafc';
-                            ctx.fillText(String(sv), cx - spineW * 0.5 - 1 - halfW * 0.5, yTop + rowH * 0.5 + 3);
-                            ctx.fillText(String(bv), cx + spineW * 0.5 + 1 + halfW * 0.5, yTop + rowH * 0.5 + 3);
-                        }
+            if (getActiveChartMode() === 'histogram') {
+                if (cachedVolumeHistogramData && cachedVolumeHistogramData.status === 'ok') {
+                    const hBarsByEpoch = {};
+                    const hBarsByTime = {};
+                    (cachedVolumeHistogramData.bars || []).forEach(hb => {
+                        hBarsByEpoch[Number(hb.epoch)] = hb;
+                        if (hb.time_ist) hBarsByTime[String(hb.time_ist)] = hb;
                     });
+                    const colW = Math.max(14, stepX * 0.90);
+                    const showLabels = stepX >= 42;
+                    bars.forEach((b, i) => {
+                        const cx = xOf(i);
+                        const hb = hBarsByEpoch[Number(b.epoch)] || hBarsByTime[String(b.time_ist)];
+                        const sellTot = hb ? Number(hb.total_sell || 0) : Number(b.sell_volume || 0);
+                        const buyTot = hb ? Number(hb.total_buy || 0) : Number(b.buy_volume || 0);
+                        const deltaVal = hb ? Number(hb.delta || 0) : Number(b.delta || 0);
+                        const cumDeltaVal = hb ? Number(hb.cum_delta || 0) : Number(b.cum_delta || 0);
+                        const o = Number(b.open), c = Number(b.close), hi = Number(b.high), lo = Number(b.low);
+                        const bull = c >= o;
 
-                    // Center thin OHLC candle spine between Sell and Buy columns
-                    ctx.strokeStyle = bull ? '#34d399' : '#fb7185';
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    ctx.moveTo(cx, yOf(hi));
-                    ctx.lineTo(cx, yOf(lo));
-                    ctx.stroke();
-                    const cTop = yOf(Math.max(o, c)), cBot = yOf(Math.min(o, c));
-                    ctx.fillStyle = bull ? '#10b981' : '#f43f5e';
-                    ctx.fillRect(cx - spineW * 0.5, cTop, spineW, Math.max(1.5, cBot - cTop));
+                        ctx.save();
+                        ctx.font = '9px monospace';
+                        ctx.textAlign = 'center';
 
-                    // Footer: Total Sell & Total Buy
-                    ctx.fillStyle = '#94a3b8';
-                    ctx.fillText('Total Sell', cx - halfW * 0.55, h - padB + 10);
-                    ctx.fillText('Total Buy', cx + halfW * 0.55, h - padB + 10);
-                    ctx.fillStyle = '#fb7185';
-                    ctx.fillText(String(sellTot), cx - halfW * 0.55, h - padB + 20);
-                    ctx.fillStyle = '#34d399';
-                    ctx.fillText(String(buyTot), cx + halfW * 0.55, h - padB + 20);
+                        if (showLabels) {
+                            ctx.fillStyle = '#94a3b8';
+                            ctx.fillText('Delta', cx - colW * 0.24, padT - 13);
+                            ctx.fillText('Cum Δ', cx + colW * 0.24, padT - 13);
+                            ctx.fillStyle = deltaVal >= 0 ? '#34d399' : '#fb7185';
+                            ctx.fillText(`${deltaVal >= 0 ? '+' : ''}${deltaVal}`, cx - colW * 0.24, padT - 3);
+                            ctx.fillStyle = cumDeltaVal >= 0 ? '#34d399' : '#fb7185';
+                            ctx.fillText(`${cumDeltaVal}`, cx + colW * 0.24, padT - 3);
+                        }
 
-                    if (i % 4 === 0 || i === bars.length - 1) {
-                        ctx.fillStyle = '#64748b';
-                        ctx.fillText(b.time_ist, cx, h - 4);
-                    }
+                        const rows = (hb && Array.isArray(hb.rows)) ? hb.rows : [];
+                        const maxRowVol = Math.max(1, ...rows.map(r => Math.max(Number(r.buy_vol || 0), Number(r.sell_vol || 0))));
+                        const spineW = Math.max(3, Math.min(5, colW * 0.08));
+                        const halfW = Math.max(4, (colW - spineW - 2) * 0.48);
+
+                        rows.forEach(r => {
+                            const yTop = yOf(r.price_high);
+                            const yBot = yOf(r.price_low);
+                            const rowH = Math.max(2, yBot - yTop);
+                            const bv = Number(r.buy_vol || 0);
+                            const sv = Number(r.sell_vol || 0);
+                            const sFrac = Math.min(1, sv / maxRowVol);
+                            const bFrac = Math.min(1, bv / maxRowVol);
+
+                            // Left: Sell cell
+                            ctx.fillStyle = `rgba(220, 38, 38, ${0.18 + sFrac * 0.64})`;
+                            ctx.fillRect(cx - spineW * 0.5 - 1 - halfW, yTop, halfW, Math.max(1, rowH - 1));
+                            // Right: Buy cell
+                            ctx.fillStyle = `rgba(16, 185, 129, ${0.18 + bFrac * 0.64})`;
+                            ctx.fillRect(cx + spineW * 0.5 + 1, yTop, halfW, Math.max(1, rowH - 1));
+
+                            if (showLabels && rowH >= 11) {
+                                ctx.fillStyle = '#f8fafc';
+                                ctx.fillText(String(sv), cx - spineW * 0.5 - 1 - halfW * 0.5, yTop + rowH * 0.5 + 3);
+                                ctx.fillText(String(bv), cx + spineW * 0.5 + 1 + halfW * 0.5, yTop + rowH * 0.5 + 3);
+                            }
+                        });
+
+                        // Center thin OHLC candle spine between Sell and Buy columns
+                        ctx.strokeStyle = bull ? '#34d399' : '#fb7185';
+                        ctx.lineWidth = 1.3;
+                        ctx.beginPath();
+                        ctx.moveTo(cx, yOf(hi));
+                        ctx.lineTo(cx, yOf(lo));
+                        ctx.stroke();
+                        const cTop = yOf(Math.max(o, c)), cBot = yOf(Math.min(o, c));
+                        ctx.fillStyle = bull ? '#10b981' : '#f43f5e';
+                        ctx.fillRect(cx - spineW * 0.5, cTop, spineW, Math.max(1.5, cBot - cTop));
+
+                        if (showLabels) {
+                            ctx.fillStyle = '#94a3b8';
+                            ctx.fillText('Total Sell', cx - halfW * 0.55, h - padB + 10);
+                            ctx.fillText('Total Buy', cx + halfW * 0.55, h - padB + 10);
+                            ctx.fillStyle = '#fb7185';
+                            ctx.fillText(String(sellTot), cx - halfW * 0.55, h - padB + 20);
+                            ctx.fillStyle = '#34d399';
+                            ctx.fillText(String(buyTot), cx + halfW * 0.55, h - padB + 20);
+                        }
+
+                        if (i % (showLabels ? 2 : 6) === 0 || i === bars.length - 1) {
+                            ctx.fillStyle = '#64748b';
+                            ctx.fillText(b.time_ist, cx, h - 4);
+                        }
+                        ctx.restore();
+                    });
+                } else {
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+                    ctx.fillRect(padL + 12, padT + 12, plotW - 24, 44);
+                    ctx.strokeStyle = volumeHistogramError ? '#f43f5e' : '#fb923c';
+                    ctx.strokeRect(padL + 12, padT + 12, plotW - 24, 44);
+                    ctx.fillStyle = volumeHistogramError ? '#fda4af' : '#fdba74';
+                    ctx.font = '12px monospace';
+                    ctx.textAlign = 'left';
+                    const bannerText = volumeHistogramLoading
+                        ? `Loading S3 Volume Histogram (${getSelectedTickMultiplier()} ticks)...`
+                        : (volumeHistogramError || 'Volume Histogram data unavailable for this session.');
+                    ctx.fillText(bannerText, padL + 24, padT + 38);
                     ctx.restore();
-                });
+                }
             } else if (showCandles) {
                 const bodyW = Math.max(2, Math.min(10, stepX * 0.62));
                 bars.forEach((b, i) => {
