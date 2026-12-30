@@ -580,8 +580,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.15.4</strong></span>
-            <span>Chart: Auto-Fit Y-Scale for Visible Footprint Ladders &amp; FYERS Smart Charts Cell Layout</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.15.5</strong></span>
+            <span>Chart: Histogram Opens from Morning (09:15 IST Window) &amp; 300% Imbalance Accent Note</span>
         </footer>
     </div>
 
@@ -2960,8 +2960,8 @@
                 const allBars = cachedDevVaChartData?.bars || [];
                 if (allBars.length > 8) {
                     const targetSpan = 8;
-                    chartViewState.endIdx = allBars.length - 1;
-                    chartViewState.startIdx = Math.max(0, allBars.length - targetSpan);
+                    chartViewState.startIdx = 0;
+                    chartViewState.endIdx = Math.min(allBars.length - 1, targetSpan - 1);
                 }
                 renderDevelopingVaChart();
                 await fetchVolumeHistogramChart();
