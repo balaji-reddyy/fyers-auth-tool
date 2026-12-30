@@ -580,8 +580,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.11.0</strong></span>
-            <span>Chart: Day % Header, Maroon T-1 Low, H/V Zoom + Plus Reticle, CVD Zero Line</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.12.0</strong></span>
+            <span>Chart: Cyan (#00FFFF) T-1 Low, Thicker T-1 H/L Dotted Lines, Optional Hover Info Box</span>
         </footer>
     </div>
 
@@ -660,8 +660,8 @@
                 <label class="flex items-center gap-1 cursor-pointer text-white">
                     <input type="checkbox" id="ind_prev_high" checked onchange="renderDevelopingVaChart()" class="accent-white"> T-1 High
                 </label>
-                <label class="flex items-center gap-1 cursor-pointer text-rose-800">
-                    <input type="checkbox" id="ind_prev_low" checked onchange="renderDevelopingVaChart()" class="accent-[#800000]"> T-1 Low
+                <label class="flex items-center gap-1 cursor-pointer text-[#00FFFF]">
+                    <input type="checkbox" id="ind_prev_low" checked onchange="renderDevelopingVaChart()" class="accent-[#00FFFF]"> T-1 Low
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-yellow-300">
                     <input type="checkbox" id="ind_cam_h3l3" checked onchange="renderDevelopingVaChart()" class="accent-yellow-400"> Cam H3/L3
@@ -680,6 +680,9 @@
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-slate-300">
                     <input type="checkbox" id="ind_autoscale_cam" onchange="renderDevelopingVaChart()" class="accent-orange-500"> Include Cam in Y-Scale
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-orange-300">
+                    <input type="checkbox" id="ind_hover_tooltip" onchange="if(!this.checked) hideChartTooltip(); renderDevelopingVaChart();" class="accent-orange-500"> Hover Info Box
                 </label>
             </div>
 
@@ -2951,8 +2954,8 @@
                 ctx.restore();
             };
 
-            if (showPrevHigh) drawHLine(pva.prev_day_high, '#ffffff', [2, 4], 'T-1 H', 2.5);
-            if (showPrevLow) drawHLine(pva.prev_day_low, '#800000', [2, 4], 'T-1 L', 2.5);
+            if (showPrevHigh) drawHLine(pva.prev_day_high, '#ffffff', [3, 4], 'T-1 H', 3.4);
+            if (showPrevLow) drawHLine(pva.prev_day_low, '#00FFFF', [3, 4], 'T-1 L', 3.4);
             if (showPrevVah) drawHLine(pva.vah, '#f59e0b', [2, 4], 'T-1 VAH');
             if (showPrevPoc) drawHLine(pva.poc, '#fde047', [2, 4], 'T-1 POC');
             if (showPrevVal) drawHLine(pva.val, '#fb923c', [2, 4], 'T-1 VAL');
@@ -3184,7 +3187,11 @@
                 if (hudX) hudX.textContent = `Cursor: ${curPrice.toFixed(2)}`;
 
                 const tip = document.getElementById('chartFloatingTooltip');
-                if (tip) {
+                const showHoverTooltip = isIndChecked('ind_hover_tooltip', false);
+                if (tip && !showHoverTooltip) {
+                    tip.classList.add('hidden');
+                }
+                if (tip && showHoverTooltip) {
                     tip.innerHTML =
                         `<div class="font-bold text-orange-300">${b.time_ist} IST • <span class="text-slate-200">${brkState}</span></div>` +
                         `<div>O: <span class="text-slate-100">${o.toFixed(2)}</span>  H: <span class="text-emerald-300">${hi.toFixed(2)}</span>  L: <span class="text-rose-300">${lo.toFixed(2)}</span>  C: <span class="text-slate-100">${c.toFixed(2)}</span></div>` +
