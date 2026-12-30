@@ -580,8 +580,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.10.0</strong></span>
-            <span>Money Zone: Force Recalculate Confirmation Guard</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.11.0</strong></span>
+            <span>Chart: Day % Header, Maroon T-1 Low, H/V Zoom + Plus Reticle, CVD Zero Line</span>
         </footer>
     </div>
 
@@ -602,6 +602,9 @@
                             <path d="m8.5 6.5 2-2"></path>
                             <path d="m17.5 15.5 2-2"></path>
                         </svg>
+                    </button>
+                    <button type="button" onclick="resetChartViewport(true)" title="Reset Horizontal & Vertical Zoom (or Double-Click Chart)" aria-label="Reset Zoom" class="px-2 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-[11px] font-mono font-semibold text-slate-200 transition">
+                        1:1
                     </button>
                     <button type="button" onclick="fetchDevelopingVaChart()" title="Reload Chart" aria-label="Reload Chart" class="p-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white transition">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -646,19 +649,19 @@
                     <input type="checkbox" id="ind_dev_poc" checked onchange="renderDevelopingVaChart()" class="accent-yellow-400"> dPOC (Yellow)
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-amber-300">
-                    <input type="checkbox" id="ind_prev_vah" checked onchange="renderDevelopingVaChart()" class="accent-amber-400"> T-1 VAH
+                    <input type="checkbox" id="ind_prev_vah" onchange="renderDevelopingVaChart()" class="accent-amber-400"> T-1 VAH
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-amber-200">
-                    <input type="checkbox" id="ind_prev_poc" checked onchange="renderDevelopingVaChart()" class="accent-amber-300"> T-1 POC
+                    <input type="checkbox" id="ind_prev_poc" onchange="renderDevelopingVaChart()" class="accent-amber-300"> T-1 POC
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-orange-300">
-                    <input type="checkbox" id="ind_prev_val" checked onchange="renderDevelopingVaChart()" class="accent-orange-400"> T-1 VAL
+                    <input type="checkbox" id="ind_prev_val" onchange="renderDevelopingVaChart()" class="accent-orange-400"> T-1 VAL
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-white">
                     <input type="checkbox" id="ind_prev_high" checked onchange="renderDevelopingVaChart()" class="accent-white"> T-1 High
                 </label>
-                <label class="flex items-center gap-1 cursor-pointer text-blue-400">
-                    <input type="checkbox" id="ind_prev_low" checked onchange="renderDevelopingVaChart()" class="accent-blue-500"> T-1 Low
+                <label class="flex items-center gap-1 cursor-pointer text-rose-800">
+                    <input type="checkbox" id="ind_prev_low" checked onchange="renderDevelopingVaChart()" class="accent-[#800000]"> T-1 Low
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-yellow-300">
                     <input type="checkbox" id="ind_cam_h3l3" checked onchange="renderDevelopingVaChart()" class="accent-yellow-400"> Cam H3/L3
@@ -2360,6 +2363,33 @@
         let chartLayoutMeta = null;
         let crosshairState = { active: false, x: 0, y: 0, idx: -1, clientX: 0, clientY: 0 };
         let measureState = { enabled: false, dragging: false, hasRange: false, startIdx: -1, startPrice: 0, endIdx: -1, endPrice: 0 };
+        let chartViewState = { startIdx: 0, endIdx: -1, yZoom: 1.0, yPanPct: 0.0, panning: false, panStartX: 0, panStartY: 0, panOrigStart: 0, panOrigEnd: -1, panOrigYPan: 0.0 };
+        let chartResizeObserverBound = false;
+
+        function resetChartViewport(redraw = true) {
+            const total = cachedDevVaChartData?.bars?.length || 0;
+            chartViewState.startIdx = 0;
+            chartViewState.endIdx = total > 0 ? total - 1 : -1;
+            chartViewState.yZoom = 1.0;
+            chartViewState.yPanPct = 0.0;
+            chartViewState.panning = false;
+            if (redraw) renderDevelopingVaChart();
+        }
+
+        function syncChartCanvasResolution() {
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            ['mpPopoutCanvas', 'mpVolumeCanvas'].forEach(id => {
+                const c = document.getElementById(id);
+                if (!c) return;
+                const rect = c.getBoundingClientRect();
+                const targetW = Math.max(300, Math.round(rect.width * dpr));
+                const targetH = Math.max(80, Math.round(rect.height * dpr));
+                if (rect.width > 0 && rect.height > 0 && (c.width !== targetW || c.height !== targetH)) {
+                    c.width = targetW;
+                    c.height = targetH;
+                }
+            });
+        }
 
         function resetMeasureState(disableTool = false) {
             if (disableTool) measureState.enabled = false;
@@ -2392,12 +2422,35 @@
             renderDevelopingVaChart();
         }
 
+        function updateChartModalHeaderTitle(dayPct = null) {
+            const title = document.getElementById('chartModalTitle');
+            if (!title) return;
+            let pctHtml = '';
+            if (dayPct !== null && Number.isFinite(Number(dayPct))) {
+                const v = Number(dayPct);
+                const sgn = v > 0 ? '+' : '';
+                const cls = v > 0
+                    ? 'text-emerald-300 bg-emerald-950/70 border-emerald-700/60'
+                    : (v < 0 ? 'text-rose-300 bg-rose-950/70 border-rose-700/60' : 'text-slate-300 bg-slate-800/70 border-slate-700/60');
+                pctHtml = ` <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded border ${cls}">${sgn}${v.toFixed(2)}%</span>`;
+            }
+            title.innerHTML = `Chart — <span class="text-cyan-300 font-mono bg-cyan-950/70 border border-cyan-700/60 px-2 py-0.5 rounded">${escapeHtml(activeChartSymbol)}</span> <span class="text-slate-300 font-mono text-sm">(${escapeHtml(activeChartDate)})</span>${pctHtml}`;
+        }
+
+        function lookupCachedBucketDayPct(symbol, tradeDateStr) {
+            if (!cachedVaBucketsData || cachedVaBucketsData.trade_date !== tradeDateStr) return null;
+            const clean = String(symbol || '').trim().toUpperCase().replace(/^NSE:/, '').replace(/-EQ$/, '');
+            const b = cachedVaBucketsData.buckets || {};
+            const pools = [...(b.above_vah || []), ...(b.below_val || []), ...(b.between_va || []), ...(b.no_data || [])];
+            const hit = pools.find(r => String(r.symbol || '').toUpperCase().replace(/^NSE:/, '').replace(/-EQ$/, '') === clean);
+            return hit && hit.pct_change !== undefined ? Number(hit.pct_change) : null;
+        }
+
         function openProfileChartModal(symbol, tradeDateStr) {
             activeChartSymbol = String(symbol || '').trim().toUpperCase();
             activeChartDate = String(tradeDateStr || '').trim();
             const modal = document.getElementById('profileChartModal');
-            const title = document.getElementById('chartModalTitle');
-            if (title) title.innerHTML = `Chart — <span class="text-cyan-300 font-mono bg-cyan-950/70 border border-cyan-700/60 px-2 py-0.5 rounded">${escapeHtml(activeChartSymbol)}</span> <span class="text-slate-300 font-mono text-sm">(${escapeHtml(activeChartDate)})</span>`;
+            updateChartModalHeaderTitle(lookupCachedBucketDayPct(activeChartSymbol, activeChartDate));
             crosshairState.active = false;
             resetMeasureState(true);
             hideChartTooltip();
@@ -2444,6 +2497,7 @@
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                 const data = await resp.json();
                 cachedDevVaChartData = data;
+                resetChartViewport(false);
 
                 const pva = data.prev_va || {};
                 const cam = pva.camarilla || {};
@@ -2454,6 +2508,15 @@
                 }
 
                 const bars = data.bars || [];
+                let dayChgPct = lookupCachedBucketDayPct(data.symbol || activeChartSymbol, data.trade_date || activeChartDate);
+                const prevCloseNum = Number(pva.prev_close || 0);
+                if (prevCloseNum > 0 && bars.length > 0) {
+                    const lastCloseNum = Number(bars[bars.length - 1].close || 0);
+                    if (lastCloseNum > 0) {
+                        dayChgPct = ((lastCloseNum - prevCloseNum) / prevCloseNum) * 100.0;
+                    }
+                }
+                updateChartModalHeaderTitle(dayChgPct);
                 const brkCount = bars.filter(b => {
                     const o = Number(b.open), c = Number(b.close), vah = Number(b.dev_vah), val = Number(b.dev_val);
                     return (o > vah && c > vah) || (o < val && c < val);
@@ -2549,39 +2612,72 @@
         }
 
         function initChartCrosshairListeners() {
+            const shell = document.getElementById('chartCanvasShell');
+            if (shell && !chartResizeObserverBound && typeof ResizeObserver !== 'undefined') {
+                chartResizeObserverBound = true;
+                const ro = new ResizeObserver(() => {
+                    if (cachedDevVaChartData?.bars?.length) {
+                        renderDevelopingVaChart();
+                    }
+                });
+                ro.observe(shell);
+            }
+
             const mainCanvas = document.getElementById('mpPopoutCanvas');
             if (mainCanvas && mainCanvas.dataset.measureBound !== '1') {
                 mainCanvas.dataset.measureBound = '1';
 
                 mainCanvas.addEventListener('mousedown', e => {
-                    if (!measureState.enabled || !chartLayoutMeta || !cachedDevVaChartData?.bars?.length) return;
+                    if (!chartLayoutMeta || !cachedDevVaChartData?.bars?.length) return;
                     const rect = mainCanvas.getBoundingClientRect();
                     const scaleX = mainCanvas.width / Math.max(1, rect.width);
                     const scaleY = mainCanvas.height / Math.max(1, rect.height);
                     const cx = (e.clientX - rect.left) * scaleX;
                     const cy = (e.clientY - rect.top) * scaleY;
-                    const { padL, padR, padT, padB, stepX, bars, priceOf } = chartLayoutMeta;
+                    const { padL, padR, padT, padB, stepX, bars, priceOf, viewStart } = chartLayoutMeta;
                     const w = mainCanvas.width, h = mainCanvas.height;
                     if (cx < padL || cx > w - padR || cy < padT || cy > h - padB) return;
 
-                    const idx = Math.max(0, Math.min(bars.length - 1, Math.floor((cx - padL) / stepX)));
-                    const p = Number(priceOf(cy));
-                    measureState.dragging = true;
-                    measureState.hasRange = true;
-                    measureState.startIdx = idx;
-                    measureState.startPrice = p;
-                    measureState.endIdx = idx;
-                    measureState.endPrice = p;
-                    crosshairState.active = false;
-                    hideChartTooltip();
-                    renderDevelopingVaChart();
+                    if (measureState.enabled) {
+                        const localIdx = Math.max(0, Math.min(bars.length - 1, Math.floor((cx - padL) / stepX)));
+                        const idx = viewStart + localIdx;
+                        const p = Number(priceOf(cy));
+                        measureState.dragging = true;
+                        measureState.hasRange = true;
+                        measureState.startIdx = idx;
+                        measureState.startPrice = p;
+                        measureState.endIdx = idx;
+                        measureState.endPrice = p;
+                        crosshairState.active = false;
+                        hideChartTooltip();
+                        renderDevelopingVaChart();
+                        return;
+                    }
+
+                    // Pan horizontally & vertically when dragging outside Measure mode
+                    chartViewState.panning = true;
+                    chartViewState.panStartX = cx;
+                    chartViewState.panStartY = cy;
+                    chartViewState.panOrigStart = chartLayoutMeta.viewStart;
+                    chartViewState.panOrigEnd = chartLayoutMeta.viewEnd;
+                    chartViewState.panOrigYPan = chartViewState.yPanPct;
+                });
+
+                mainCanvas.addEventListener('dblclick', () => {
+                    resetChartViewport(true);
                 });
 
                 window.addEventListener('mouseup', () => {
+                    let changed = false;
                     if (measureState.dragging) {
                         measureState.dragging = false;
-                        renderDevelopingVaChart();
+                        changed = true;
                     }
+                    if (chartViewState.panning) {
+                        chartViewState.panning = false;
+                        changed = true;
+                    }
+                    if (changed) renderDevelopingVaChart();
                 });
             }
 
@@ -2590,16 +2686,83 @@
                 if (canvas.dataset.crosshairBound === '1') return;
                 canvas.dataset.crosshairBound = '1';
 
+                canvas.addEventListener('wheel', e => {
+                    const allBars = cachedDevVaChartData?.bars || [];
+                    if (!chartLayoutMeta || !allBars.length) return;
+                    e.preventDefault();
+
+                    const rect = canvas.getBoundingClientRect();
+                    const scaleX = canvas.width / Math.max(1, rect.width);
+                    const cx = (e.clientX - rect.left) * scaleX;
+                    const { padL, padR, plotW, viewStart, viewEnd } = chartLayoutMeta;
+                    const zoomIn = e.deltaY < 0;
+                    const factor = zoomIn ? 0.82 : 1.22;
+
+                    // Shift+Wheel or pointer on right price axis -> Vertical price expansion only
+                    const onPriceAxis = cx > (canvas.width - padR);
+                    if (e.shiftKey || onPriceAxis) {
+                        const nextYZoom = Math.max(0.4, Math.min(8.0, chartViewState.yZoom * (zoomIn ? 1.18 : 0.85)));
+                        chartViewState.yZoom = nextYZoom;
+                        renderDevelopingVaChart();
+                        return;
+                    }
+
+                    // Alt+Wheel -> Horizontal + Vertical coupled expansion around cursor candle
+                    // Default Wheel -> Horizontal candle expansion centered on cursor candle
+                    const total = allBars.length;
+                    const curSpan = Math.max(6, (viewEnd - viewStart + 1));
+                    const nextSpan = Math.max(6, Math.min(total, Math.round(curSpan * factor)));
+                    const ratio = Math.max(0, Math.min(1, (cx - padL) / Math.max(1, plotW)));
+                    const anchorIdx = viewStart + ratio * (curSpan - 1);
+
+                    let newStart = Math.round(anchorIdx - ratio * (nextSpan - 1));
+                    let newEnd = newStart + nextSpan - 1;
+                    if (newStart < 0) {
+                        newEnd = Math.min(total - 1, newEnd - newStart);
+                        newStart = 0;
+                    }
+                    if (newEnd >= total) {
+                        newStart = Math.max(0, newStart - (newEnd - (total - 1)));
+                        newEnd = total - 1;
+                    }
+                    chartViewState.startIdx = newStart;
+                    chartViewState.endIdx = newEnd;
+
+                    if (e.altKey) {
+                        chartViewState.yZoom = Math.max(0.4, Math.min(8.0, chartViewState.yZoom * (zoomIn ? 1.15 : 0.87)));
+                    }
+                    renderDevelopingVaChart();
+                }, { passive: false });
+
                 canvas.addEventListener('mousemove', e => {
-                    if (!chartLayoutMeta || !cachedDevVaChartData?.bars?.length) return;
+                    const allBars = cachedDevVaChartData?.bars || [];
+                    if (!chartLayoutMeta || !allBars.length) return;
                     const rect = canvas.getBoundingClientRect();
                     const scaleX = canvas.width / Math.max(1, rect.width);
                     const scaleY = canvas.height / Math.max(1, rect.height);
                     const cx = (e.clientX - rect.left) * scaleX;
                     const cy = (e.clientY - rect.top) * scaleY;
 
-                    const { padL, padR, padT, padB, stepX, bars, priceOf } = chartLayoutMeta;
+                    const { padL, padR, padT, padB, plotW, plotH, stepX, bars, priceOf, viewStart, viewEnd } = chartLayoutMeta;
                     const w = canvas.width, h = canvas.height;
+
+                    if (chartViewState.panning && canvas.id === 'mpPopoutCanvas') {
+                        const dxBars = Math.round((cx - chartViewState.panStartX) / Math.max(1, stepX));
+                        const total = allBars.length;
+                        const spanBars = chartViewState.panOrigEnd - chartViewState.panOrigStart;
+                        let ns = chartViewState.panOrigStart - dxBars;
+                        let ne = ns + spanBars;
+                        if (ns < 0) { ne -= ns; ns = 0; }
+                        if (ne >= total) { ns = Math.max(0, ns - (ne - (total - 1))); ne = total - 1; }
+                        chartViewState.startIdx = ns;
+                        chartViewState.endIdx = ne;
+
+                        const dyRatio = (cy - chartViewState.panStartY) / Math.max(1, plotH);
+                        chartViewState.yPanPct = Math.max(-2.0, Math.min(2.0, chartViewState.panOrigYPan + dyRatio));
+                        renderDevelopingVaChart();
+                        return;
+                    }
+
                     if (cx < padL || cx > w - padR) {
                         if (!measureState.dragging) {
                             crosshairState.active = false;
@@ -2609,28 +2772,23 @@
                         return;
                     }
 
-                    const idx = Math.max(0, Math.min(bars.length - 1, Math.floor((cx - padL) / stepX)));
+                    const localIdx = Math.max(0, Math.min(bars.length - 1, Math.floor((cx - padL) / stepX)));
+                    const globalIdx = viewStart + localIdx;
 
                     if (measureState.dragging && canvas.id === 'mpPopoutCanvas') {
                         const clampedY = Math.max(padT, Math.min(h - padB, cy));
-                        measureState.endIdx = idx;
+                        measureState.endIdx = globalIdx;
                         measureState.endPrice = Number(priceOf(clampedY));
                         renderDevelopingVaChart();
                         return;
                     }
 
-                    if (measureState.enabled) {
-                        crosshairState = { active: true, x: cx, y: cy, idx, clientX: e.clientX, clientY: e.clientY };
-                        renderDevelopingVaChart();
-                        return;
-                    }
-
-                    crosshairState = { active: true, x: cx, y: cy, idx, clientX: e.clientX, clientY: e.clientY };
+                    crosshairState = { active: true, x: cx, y: cy, idx: localIdx, globalIdx, clientX: e.clientX, clientY: e.clientY };
                     renderDevelopingVaChart();
                 });
 
                 canvas.addEventListener('mouseleave', () => {
-                    if (measureState.dragging) return;
+                    if (measureState.dragging || chartViewState.panning) return;
                     crosshairState.active = false;
                     hideChartTooltip();
                     renderDevelopingVaChart();
@@ -2639,6 +2797,7 @@
         }
 
         function renderDevelopingVaChart() {
+            syncChartCanvasResolution();
             initChartCrosshairListeners();
             const canvas = document.getElementById('mpPopoutCanvas');
             if (!canvas) return;
@@ -2649,13 +2808,20 @@
             ctx.fillRect(0, 0, w, h);
 
             const data = cachedDevVaChartData;
-            const bars = data?.bars || [];
-            if (!bars.length) {
+            const allBars = data?.bars || [];
+            if (!allBars.length) {
                 ctx.fillStyle = '#64748b';
                 ctx.font = '14px monospace';
                 ctx.fillText('No chart bars available.', 32, h / 2);
                 return;
             }
+
+            const totalBars = allBars.length;
+            let viewStart = Math.max(0, Math.min(totalBars - 1, chartViewState.startIdx || 0));
+            let viewEnd = (chartViewState.endIdx >= viewStart && chartViewState.endIdx < totalBars)
+                ? chartViewState.endIdx
+                : (totalBars - 1);
+            const bars = allBars.slice(viewStart, viewEnd + 1);
 
             const showCandles = isIndChecked('ind_candles');
             const showDevVah = isIndChecked('ind_dev_vah');
@@ -2705,14 +2871,20 @@
             const scalePool = sanePrices.length ? sanePrices : (candleHighs.length ? [...candleHighs, ...candleLows] : [1]);
             const rawMin = Math.min(...scalePool), rawMax = Math.max(...scalePool);
             const padPct = Math.max(0.01, (rawMax - rawMin) * 0.04);
-            const minP = rawMin - padPct, maxP = rawMax + padPct;
+            const baseMin = rawMin - padPct, baseMax = rawMax + padPct;
+            const baseSpan = Math.max(0.01, baseMax - baseMin);
+            const yZoom = Math.max(0.4, Math.min(8.0, chartViewState.yZoom || 1.0));
+            const zoomedSpan = baseSpan / yZoom;
+            const midP = (baseMin + baseMax) * 0.5 + (chartViewState.yPanPct || 0.0) * zoomedSpan;
+            const minP = midP - zoomedSpan * 0.5;
+            const maxP = midP + zoomedSpan * 0.5;
             const span = Math.max(0.01, maxP - minP);
             const yOf = p => padT + ((maxP - Number(p)) / span) * plotH;
             const priceOf = y => maxP - ((Number(y) - padT) / Math.max(1, plotH)) * span;
             const stepX = plotW / Math.max(1, bars.length);
             const xOf = i => padL + (i + 0.5) * stepX;
 
-            chartLayoutMeta = { padL, padR, padT, padB, stepX, bars, yOf, priceOf, xOf };
+            chartLayoutMeta = { padL, padR, padT, padB, plotW, plotH, stepX, bars, allBars, viewStart, viewEnd, yOf, priceOf, xOf };
 
             // Grid
             ctx.strokeStyle = '#1e293b';
@@ -2780,7 +2952,7 @@
             };
 
             if (showPrevHigh) drawHLine(pva.prev_day_high, '#ffffff', [2, 4], 'T-1 H', 2.5);
-            if (showPrevLow) drawHLine(pva.prev_day_low, '#3b82f6', [2, 4], 'T-1 L', 2.5);
+            if (showPrevLow) drawHLine(pva.prev_day_low, '#800000', [2, 4], 'T-1 L', 2.5);
             if (showPrevVah) drawHLine(pva.vah, '#f59e0b', [2, 4], 'T-1 VAH');
             if (showPrevPoc) drawHLine(pva.poc, '#fde047', [2, 4], 'T-1 POC');
             if (showPrevVal) drawHLine(pva.val, '#fb923c', [2, 4], 'T-1 VAL');
@@ -2857,8 +3029,10 @@
 
             // TradingView-style Price Measure Overlay (Point A -> Point B)
             if (measureState.hasRange && measureState.startIdx >= 0 && measureState.endIdx >= 0 && measureState.startPrice > 0) {
-                const iA = Math.min(bars.length - 1, Math.max(0, measureState.startIdx));
-                const iB = Math.min(bars.length - 1, Math.max(0, measureState.endIdx));
+                const gA = Math.min(allBars.length - 1, Math.max(0, measureState.startIdx));
+                const gB = Math.min(allBars.length - 1, Math.max(0, measureState.endIdx));
+                const iA = gA - viewStart;
+                const iB = gB - viewStart;
                 const xA = xOf(iA), yA = yOf(measureState.startPrice);
                 const xB = xOf(iB), yB = yOf(measureState.endPrice);
 
@@ -2866,7 +3040,7 @@
                 const pB = Number(measureState.endPrice);
                 const diffPts = pB - pA;
                 const diffPct = pA !== 0 ? (diffPts / pA) * 100.0 : 0.0;
-                const barDelta = iB - iA;
+                const barDelta = gB - gA;
                 const minsDelta = barDelta * 5;
                 const isUp = diffPts >= 0;
 
@@ -2905,7 +3079,7 @@
                 // Callout pill with % move, points delta, and bar count
                 const signStr = diffPts >= 0 ? '+' : '';
                 const line1 = `${signStr}${diffPct.toFixed(2)}%  (${signStr}${diffPts.toFixed(2)})`;
-                const line2 = `${bars[iA].time_ist} -> ${bars[iB].time_ist} (${Math.abs(barDelta)} bars / ${Math.abs(minsDelta)}m)`;
+                const line2 = `${allBars[gA].time_ist} -> ${allBars[gB].time_ist} (${Math.abs(barDelta)} bars / ${Math.abs(minsDelta)}m)`;
                 ctx.font = 'bold 11px monospace';
                 const textW = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width);
                 const pillW = textW + 18;
@@ -2931,7 +3105,7 @@
 
                 const hudX = document.getElementById('hudCrosshairInfo');
                 if (hudX) {
-                    hudX.textContent = `Measure: ${signStr}${diffPct.toFixed(2)}% (${signStr}${diffPts.toFixed(2)}) | ${bars[iA].time_ist}->${bars[iB].time_ist}`;
+                    hudX.textContent = `Measure: ${signStr}${diffPct.toFixed(2)}% (${signStr}${diffPts.toFixed(2)}) | ${allBars[gA].time_ist}->${allBars[gB].time_ist}`;
                 }
             }
 
@@ -2946,11 +3120,22 @@
                 ctx.setLineDash([4, 4]);
                 ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
                 ctx.lineWidth = 1;
+                // Subtle vertical candle column highlight
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.08)';
+                ctx.fillRect(snapX - stepX * 0.5, padT, stepX, plotH);
                 // Vertical line snapped to candle center
                 ctx.beginPath(); ctx.moveTo(snapX, padT); ctx.lineTo(snapX, h - padB); ctx.stroke();
                 // Horizontal line at mouse Y
                 ctx.beginPath(); ctx.moveTo(padL, curY); ctx.lineTo(w - padR, curY); ctx.stroke();
                 ctx.setLineDash([]);
+
+                // TradingView-style crisp '+' Plus Marker reticle at cursor intersection
+                ctx.strokeStyle = '#fb923c';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(snapX - 7, curY); ctx.lineTo(snapX + 7, curY);
+                ctx.moveTo(snapX, curY - 7); ctx.lineTo(snapX, curY + 7);
+                ctx.stroke();
 
                 // Highlight dots on dVAH, dPOC, dVAL at hovered candle
                 const dots = [
@@ -3012,7 +3197,8 @@
                         (() => {
                             const barsRef = cachedDevVaChartData?.bars || [];
                             const pctSeries = computeCvdPctSeries(barsRef);
-                            const cvdPct = pctSeries[crosshairState.idx] ?? 0;
+                            const gIdx = viewStart + crosshairState.idx;
+                            const cvdPct = pctSeries[gIdx] ?? 0;
                             const sgn = cvdPct >= 0 ? '+' : '';
                             return `<div>CVD %: <span class="text-cyan-300">${sgn}${cvdPct.toFixed(2)}%</span></div>`;
                         })();
@@ -3067,11 +3253,29 @@
                     }
                 });
 
-                const cvdPctVals = computeCvdPctSeries(bars);
+                const fullCvdPctVals = computeCvdPctSeries(allBars);
+                const cvdPctVals = fullCvdPctVals.slice(viewStart, viewEnd + 1);
                 if (showCvd) {
-                    const minCvd = Math.min(...cvdPctVals), maxCvd = Math.max(...cvdPctVals);
+                    const minCvd = Math.min(0, ...cvdPctVals), maxCvd = Math.max(0, ...cvdPctVals);
                     const cvdSpan = Math.max(0.1, maxCvd - minCvd);
                     const yCvd = v => vPadT + ((maxCvd - v) / cvdSpan) * vPlotH;
+
+                    // Zero reference line (0.00%) so positive vs negative CVD is immediately clear
+                    const yZero = yCvd(0);
+                    vctx.save();
+                    vctx.setLineDash([3, 3]);
+                    vctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+                    vctx.lineWidth = 1.1;
+                    vctx.beginPath();
+                    vctx.moveTo(padL, yZero);
+                    vctx.lineTo(vw - padR, yZero);
+                    vctx.stroke();
+                    vctx.setLineDash([]);
+                    vctx.fillStyle = '#94a3b8';
+                    vctx.font = '10px monospace';
+                    vctx.textAlign = 'left';
+                    vctx.fillText('0.0%', vw - padR + 5, yZero + 3);
+                    vctx.restore();
 
                     vctx.save();
                     vctx.strokeStyle = '#22d3ee';
@@ -3087,10 +3291,11 @@
 
                     const lastPct = cvdPctVals[cvdPctVals.length - 1];
                     const lastSign = lastPct >= 0 ? '+' : '';
-                    vctx.fillStyle = '#22d3ee';
+                    vctx.fillStyle = lastPct >= 0 ? '#34d399' : '#fb7185';
                     vctx.font = '10px monospace';
                     vctx.textAlign = 'left';
-                    vctx.fillText(`CVD ${lastSign}${lastPct.toFixed(2)}%`, vw - padR + 5, yCvd(lastPct) + 3);
+                    const lblY = Math.abs(yCvd(lastPct) - yZero) < 11 ? (lastPct >= 0 ? yZero - 11 : yZero + 13) : (yCvd(lastPct) + 3);
+                    vctx.fillText(`CVD ${lastSign}${lastPct.toFixed(2)}%`, vw - padR + 5, lblY);
                 }
 
                 const activeIdx = (crosshairState.active && crosshairState.idx >= 0 && crosshairState.idx < bars.length)
