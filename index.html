@@ -580,8 +580,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.12.0</strong></span>
-            <span>Chart: Cyan (#00FFFF) T-1 Low, Thicker T-1 H/L Dotted Lines, Optional Hover Info Box</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.13.0</strong></span>
+            <span>Chart Header: Live Hover Candle % Change Badge Next to Day %</span>
         </footer>
     </div>
 
@@ -2425,19 +2425,29 @@
             renderDevelopingVaChart();
         }
 
-        function updateChartModalHeaderTitle(dayPct = null) {
+        let activeChartDayPct = null;
+
+        function formatPctBadgeHtml(pctVal, prefixLabel = '') {
+            if (pctVal === null || pctVal === undefined || !Number.isFinite(Number(pctVal))) return '';
+            const v = Number(pctVal);
+            const sgn = v > 0 ? '+' : '';
+            const cls = v > 0
+                ? 'text-emerald-300 bg-emerald-950/70 border-emerald-700/60'
+                : (v < 0 ? 'text-rose-300 bg-rose-950/70 border-rose-700/60' : 'text-slate-300 bg-slate-800/70 border-slate-700/60');
+            const lbl = prefixLabel ? `${escapeHtml(prefixLabel)} ` : '';
+            return ` <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded border ${cls}">${lbl}${sgn}${v.toFixed(2)}%</span>`;
+        }
+
+        function updateChartModalHeaderTitle(dayPct = activeChartDayPct, candlePct = null, candleTime = '') {
+            if (dayPct !== undefined) {
+                activeChartDayPct = dayPct;
+            }
             const title = document.getElementById('chartModalTitle');
             if (!title) return;
-            let pctHtml = '';
-            if (dayPct !== null && Number.isFinite(Number(dayPct))) {
-                const v = Number(dayPct);
-                const sgn = v > 0 ? '+' : '';
-                const cls = v > 0
-                    ? 'text-emerald-300 bg-emerald-950/70 border-emerald-700/60'
-                    : (v < 0 ? 'text-rose-300 bg-rose-950/70 border-rose-700/60' : 'text-slate-300 bg-slate-800/70 border-slate-700/60');
-                pctHtml = ` <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded border ${cls}">${sgn}${v.toFixed(2)}%</span>`;
-            }
-            title.innerHTML = `Chart — <span class="text-cyan-300 font-mono bg-cyan-950/70 border border-cyan-700/60 px-2 py-0.5 rounded">${escapeHtml(activeChartSymbol)}</span> <span class="text-slate-300 font-mono text-sm">(${escapeHtml(activeChartDate)})</span>${pctHtml}`;
+            const dayHtml = formatPctBadgeHtml(activeChartDayPct, 'Day');
+            const candlePrefix = candleTime ? `${candleTime}` : 'Candle';
+            const candleHtml = formatPctBadgeHtml(candlePct, candlePrefix);
+            title.innerHTML = `Chart — <span class="text-cyan-300 font-mono bg-cyan-950/70 border border-cyan-700/60 px-2 py-0.5 rounded">${escapeHtml(activeChartSymbol)}</span> <span class="text-slate-300 font-mono text-sm">(${escapeHtml(activeChartDate)})</span>${dayHtml}${candleHtml}`;
         }
 
         function lookupCachedBucketDayPct(symbol, tradeDateStr) {
@@ -2479,6 +2489,9 @@
             const hudX = document.getElementById('hudCrosshairInfo');
             if (hudC) hudC.textContent = 'Hover over chart for OHLC, Candle % Chg, vs T-1 %, and dVA levels.';
             if (hudX) hudX.textContent = 'Cursor: --';
+            if (activeChartSymbol) {
+                updateChartModalHeaderTitle(activeChartDayPct, null, '');
+            }
         }
 
         async function fetchDevelopingVaChart() {
@@ -3185,6 +3198,7 @@
                         `dVAH ${vah.toFixed(2)} dPOC ${poc.toFixed(2)} dVAL ${val.toFixed(2)} [${brkState}]`;
                 }
                 if (hudX) hudX.textContent = `Cursor: ${curPrice.toFixed(2)}`;
+                updateChartModalHeaderTitle(activeChartDayPct, candlePct, b.time_ist);
 
                 const tip = document.getElementById('chartFloatingTooltip');
                 const showHoverTooltip = isIndChecked('ind_hover_tooltip', false);
