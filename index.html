@@ -580,8 +580,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.15.5</strong></span>
-            <span>Chart: Histogram Opens from Morning (09:15 IST Window) &amp; 300% Imbalance Accent Note</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.15.8</strong></span>
+            <span>Chart: Inst. Footprint Sub-Panel Tint Toggle &amp; Color-Coded Vol/CVD Header</span>
         </footer>
     </div>
 
@@ -697,6 +697,9 @@
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-cyan-300">
                     <input type="checkbox" id="ind_cvd" checked onchange="renderDevelopingVaChart()" class="accent-cyan-400"> CVD % (Cum Delta)
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-emerald-300" title="Inst. Footprint: causal 59% cumulative BSP persistence > 70% tints Vol sub-panel green/red">
+                    <input type="checkbox" id="ind_tattva_bsp" onchange="renderDevelopingVaChart()" class="accent-emerald-400"> Inst. Footprint
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-slate-300">
                     <input type="checkbox" id="ind_autoscale_cam" onchange="renderDevelopingVaChart()" class="accent-orange-500"> Include Cam in Y-Scale
@@ -2669,6 +2672,43 @@
             });
         }
 
+        function computeTattvaBspSeries(allBars, buyThreshold = 59, sellThreshold = 59, regimeThreshold = 70) {
+            let cumBuy = 0;
+            let cumSell = 0;
+            let buyAboveCount = 0;
+            let sellAboveCount = 0;
+            let barCount = 0;
+
+            return (allBars || []).map(b => {
+                const bv = Math.max(0, Number(b.buy_volume || 0));
+                const sv = Math.max(0, Number(b.sell_volume || 0));
+                cumBuy += bv;
+                cumSell += sv;
+                const cumTot = cumBuy + cumSell;
+                const bspBuy = cumTot > 0 ? (cumBuy / cumTot) * 100.0 : 0.0;
+                const bspSell = cumTot > 0 ? (cumSell / cumTot) * 100.0 : 0.0;
+
+                barCount += 1;
+                if (bspBuy >= buyThreshold) buyAboveCount += 1;
+                if (bspSell >= sellThreshold) sellAboveCount += 1;
+
+                const pctTimeBuy = barCount > 0 ? (buyAboveCount / barCount) * 100.0 : 0.0;
+                const pctTimeSell = barCount > 0 ? (sellAboveCount / barCount) * 100.0 : 0.0;
+
+                let regime = 'NONE';
+                if (pctTimeBuy > regimeThreshold && pctTimeBuy >= pctTimeSell) regime = 'GREEN';
+                else if (pctTimeSell > regimeThreshold && pctTimeSell > pctTimeBuy) regime = 'RED';
+
+                return {
+                    bspBuy,
+                    bspSell,
+                    pctTimeBuy,
+                    pctTimeSell,
+                    regime
+                };
+            });
+        }
+
         function isIndChecked(id, fallback = true) {
             const el = document.getElementById(id);
             return el ? Boolean(el.checked) : fallback;
@@ -3657,11 +3697,27 @@
                 vctx.fillRect(0, 0, vw, vh);
 
                 const showCvd = isIndChecked('ind_cvd', true);
+                const showTattva = isIndChecked('ind_tattva_bsp', false);
                 const vPadT = 16, vPadB = 20;
                 const vPlotH = Math.max(20, vh - vPadT - vPadB);
                 const barTotals = bars.map(b => Math.max(0, Number(b.buy_volume || 0) + Number(b.sell_volume || 0) || Number(b.volume || 0)));
                 const maxVol = Math.max(1, ...barTotals);
                 const barW = Math.max(4, Math.min(18, stepX * 0.72));
+
+                const fullTattvaSeries = computeTattvaBspSeries(allBars);
+                const tattvaSeries = fullTattvaSeries.slice(viewStart, viewEnd + 1);
+                if (showTattva) {
+                    bars.forEach((b, i) => {
+                        const reg = tattvaSeries[i]?.regime || 'NONE';
+                        if (reg === 'GREEN') {
+                            vctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+                            vctx.fillRect(padL + i * stepX, 0, stepX + 0.5, vh);
+                        } else if (reg === 'RED') {
+                            vctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+                            vctx.fillRect(padL + i * stepX, 0, stepX + 0.5, vh);
+                        }
+                    });
+                }
 
                 vctx.strokeStyle = '#1e293b';
                 vctx.lineWidth = 1;
@@ -3748,14 +3804,28 @@
                 const sPct = Number(activeBar.sell_pct || 0);
                 const activeCvdPct = cvdPctVals[activeIdx] ?? 0;
 
-                vctx.fillStyle = '#cbd5e1';
                 vctx.font = '10px monospace';
                 vctx.textAlign = 'left';
-                vctx.fillText(
-                    `${activeBar.time_ist} Vol | Buy: ${bBuy.toLocaleString('en-IN')} (${bPct.toFixed(1)}%)  Sell: ${bSell.toLocaleString('en-IN')} (${sPct.toFixed(1)}%)  CVD: ${activeCvdPct >= 0 ? '+' : ''}${activeCvdPct.toFixed(2)}%`,
-                    padL + 4,
-                    12
-                );
+                let hx = padL + 4;
+                const drawSeg = (txt, color) => {
+                    vctx.fillStyle = color;
+                    vctx.fillText(txt, hx, 12);
+                    hx += vctx.measureText(txt).width;
+                };
+                drawSeg(`${activeBar.time_ist} Vol | Buy: ${bBuy.toLocaleString('en-IN')} `, '#cbd5e1');
+                drawSeg(`(${bPct.toFixed(1)}%)`, '#34d399');
+                drawSeg(`  Sell: ${bSell.toLocaleString('en-IN')} `, '#cbd5e1');
+                drawSeg(`(${sPct.toFixed(1)}%)`, '#fb7185');
+                drawSeg(`  CVD: `, '#cbd5e1');
+                const cvdColor = activeCvdPct > 0 ? '#34d399' : (activeCvdPct < 0 ? '#fb7185' : '#cbd5e1');
+                drawSeg(`${activeCvdPct >= 0 ? '+' : ''}${activeCvdPct.toFixed(2)}%`, cvdColor);
+                if (showTattva) {
+                    const tMeta = tattvaSeries[activeIdx];
+                    if (tMeta) {
+                        const tCol = tMeta.regime === 'GREEN' ? '#34d399' : (tMeta.regime === 'RED' ? '#fb7185' : '#94a3b8');
+                        drawSeg(`  |  Inst. Footprint: B${tMeta.pctTimeBuy.toFixed(0)}% / S${tMeta.pctTimeSell.toFixed(0)}%`, tCol);
+                    }
+                }
 
                 if (crosshairState.active && crosshairState.idx >= 0 && crosshairState.idx < bars.length) {
                     const snapX = xOf(crosshairState.idx);
