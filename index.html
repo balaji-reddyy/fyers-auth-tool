@@ -580,8 +580,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.15.8</strong></span>
-            <span>Chart: Inst. Footprint Sub-Panel Tint Toggle &amp; Color-Coded Vol/CVD Header</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.15.9</strong></span>
+            <span>Chart: Inst. Footprint (Default ON, OHLC Range Proxy &amp; Darker Sub-Panel Tint)</span>
         </footer>
     </div>
 
@@ -698,8 +698,8 @@
                 <label class="flex items-center gap-1 cursor-pointer text-cyan-300">
                     <input type="checkbox" id="ind_cvd" checked onchange="renderDevelopingVaChart()" class="accent-cyan-400"> CVD % (Cum Delta)
                 </label>
-                <label class="flex items-center gap-1 cursor-pointer text-emerald-300" title="Inst. Footprint: causal 59% cumulative BSP persistence > 70% tints Vol sub-panel green/red">
-                    <input type="checkbox" id="ind_tattva_bsp" onchange="renderDevelopingVaChart()" class="accent-emerald-400"> Inst. Footprint
+                <label class="flex items-center gap-1 cursor-pointer text-emerald-300" title="Inst. Footprint: causal 59% cumulative BSP persistence > 70% tints Vol sub-panel green/red (OHLC range proxy)">
+                    <input type="checkbox" id="ind_tattva_bsp" checked onchange="renderDevelopingVaChart()" class="accent-emerald-400"> Inst. Footprint
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-slate-300">
                     <input type="checkbox" id="ind_autoscale_cam" onchange="renderDevelopingVaChart()" class="accent-orange-500"> Include Cam in Y-Scale
@@ -2680,10 +2680,17 @@
             let barCount = 0;
 
             return (allBars || []).map(b => {
-                const bv = Math.max(0, Number(b.buy_volume || 0));
-                const sv = Math.max(0, Number(b.sell_volume || 0));
-                cumBuy += bv;
-                cumSell += sv;
+                const hi = Number(b.high || 0);
+                const lo = Number(b.low || 0);
+                const cl = Number(b.close || 0);
+                const fallbackVol = Math.max(0, Number(b.buy_volume || 0)) + Math.max(0, Number(b.sell_volume || 0));
+                const vol = Math.max(0, Number(b.volume || 0) > 0 ? Number(b.volume) : fallbackVol);
+                const range = hi - lo;
+                const buyVolume1 = (range === 0) ? 0 : (vol * (cl - lo)) / range;
+                const sellVolume1 = (range === 0) ? 0 : (vol * (hi - cl)) / range;
+
+                cumBuy += Math.max(0, buyVolume1);
+                cumSell += Math.max(0, sellVolume1);
                 const cumTot = cumBuy + cumSell;
                 const bspBuy = cumTot > 0 ? (cumBuy / cumTot) * 100.0 : 0.0;
                 const bspSell = cumTot > 0 ? (cumSell / cumTot) * 100.0 : 0.0;
@@ -3697,7 +3704,7 @@
                 vctx.fillRect(0, 0, vw, vh);
 
                 const showCvd = isIndChecked('ind_cvd', true);
-                const showTattva = isIndChecked('ind_tattva_bsp', false);
+                const showTattva = isIndChecked('ind_tattva_bsp', true);
                 const vPadT = 16, vPadB = 20;
                 const vPlotH = Math.max(20, vh - vPadT - vPadB);
                 const barTotals = bars.map(b => Math.max(0, Number(b.buy_volume || 0) + Number(b.sell_volume || 0) || Number(b.volume || 0)));
@@ -3710,10 +3717,10 @@
                     bars.forEach((b, i) => {
                         const reg = tattvaSeries[i]?.regime || 'NONE';
                         if (reg === 'GREEN') {
-                            vctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+                            vctx.fillStyle = 'rgba(16, 185, 129, 0.28)';
                             vctx.fillRect(padL + i * stepX, 0, stepX + 0.5, vh);
                         } else if (reg === 'RED') {
-                            vctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+                            vctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
                             vctx.fillRect(padL + i * stepX, 0, stepX + 0.5, vh);
                         }
                     });
