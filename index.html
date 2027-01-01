@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.9</strong></span>
-            <span>v2.17.9: Strict S3-Only Volume Imbalance (Zero Bar Proxy, Auto-Pull & In-Flight Deduplication)</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.10</strong></span>
+            <span>v2.17.10: Meaningful S3 Volume Imbalance Gate (Min Vol Floor, Cluster Dedup & Max Badges/Bar)</span>
         </footer>
     </div>
 
@@ -2893,7 +2893,7 @@
             onVolImbalanceToggle();
         }
 
-        // Strict S3-Only FYERS-Style Volume Imbalance detector (diagonal/adjacent level ratio >= 3.0x, zero Bar Proxy fallback)
+        // Strict S3-Only FYERS-Style Volume Imbalance detector (diagonal/adjacent level ratio >= 3.0x + meaningful volume floor)
         function detectCausalVolumeImbalances(causalBars, ratioThreshold = 3.0) {
             const byIdx = new Map();
             if (!Array.isArray(causalBars) || causalBars.length === 0) return byIdx;
@@ -2903,10 +2903,15 @@
             const sourceLabel = `${mult}t S3 Ladder`;
             const hBarsByEpoch = {};
             const hBarsByTime = {};
+            const barTotals = [];
             (cachedVolumeHistogramData.bars || []).forEach(hb => {
                 hBarsByEpoch[Number(hb.epoch)] = hb;
                 if (hb.time_ist) hBarsByTime[String(hb.time_ist)] = hb;
+                const tot = Number(hb.total_buy || 0) + Number(hb.total_sell || 0);
+                if (tot > 0) barTotals.push(tot);
             });
+            barTotals.sort((a, b) => a - b);
+            const medianBarVol = barTotals.length > 0 ? barTotals[Math.floor(barTotals.length / 2)] : 0;
 
             for (let i = 0; i < causalBars.length; i++) {
                 const b = causalBars[i];
@@ -2914,13 +2919,14 @@
                 const rows = (hb && Array.isArray(hb.rows)) ? hb.rows : null;
                 if (!rows || rows.length < 2) continue;
 
-                const entries = []; // { side: 'BUY'|'SELL', price, ratio, aggVol, oppVol }
-                const buyLevels = [];
-                const sellLevels = [];
-                let maxBuyRatio = 0;
-                let maxSellRatio = 0;
+                const barVol = (Number(hb.total_buy || 0) + Number(hb.total_sell || 0)) ||
+                    rows.reduce((acc, r) => acc + Number(r.buy_vol || 0) + Number(r.sell_vol || 0), 0);
+                const minOppFloor = Math.max(25, medianBarVol * 0.015);
+                const minAggFloor = Math.max(150, medianBarVol * 0.05);
 
+                const rawEntries = []; // { side: 'BUY'|'SELL', price, ratio, aggVol, oppVol }
                 const sorted = [...rows].sort((aRow, bRow) => Number(aRow.price_low || 0) - Number(bRow.price_low || 0));
+
                 for (let r = 0; r < sorted.length - 1; r++) {
                     const loRow = sorted[r];
                     const hiRow = sorted[r + 1];
@@ -2928,48 +2934,73 @@
                     // Diagonal Buy Imbalance: aggressive buy at higher price >= ratioThreshold * aggressive sell 1 step below
                     const loSell = Number(loRow.sell_vol || 0);
                     const hiBuy = Number(hiRow.buy_vol || 0);
-                    if (loSell > 0 && hiBuy >= loSell * ratioThreshold) {
+                    if (loSell >= minOppFloor && hiBuy >= minAggFloor && hiBuy >= loSell * ratioThreshold) {
                         const ratio = hiBuy / loSell;
-                        if (ratio > maxBuyRatio) maxBuyRatio = ratio;
                         const px = Number(hiRow.price_low || hiRow.price_high || 0);
                         if (px > 0) {
-                            buyLevels.push(px.toFixed(1));
-                            entries.push({ side: 'BUY', price: px, ratio, aggVol: hiBuy, oppVol: loSell });
+                            rawEntries.push({ side: 'BUY', price: px, ratio, aggVol: hiBuy, oppVol: loSell });
                         }
                     }
 
                     // Diagonal Sell Imbalance: aggressive sell at lower price >= ratioThreshold * aggressive buy 1 step above
                     const hiBuyBase = Number(hiRow.buy_vol || 0);
                     const loSellBase = Number(loRow.sell_vol || 0);
-                    if (hiBuyBase > 0 && loSellBase >= hiBuyBase * ratioThreshold) {
+                    if (hiBuyBase >= minOppFloor && loSellBase >= minAggFloor && loSellBase >= hiBuyBase * ratioThreshold) {
                         const ratio = loSellBase / hiBuyBase;
-                        if (ratio > maxSellRatio) maxSellRatio = ratio;
                         const px = Number(loRow.price_low || loRow.price_high || 0);
                         if (px > 0) {
-                            sellLevels.push(px.toFixed(1));
-                            entries.push({ side: 'SELL', price: px, ratio, aggVol: loSellBase, oppVol: hiBuyBase });
+                            rawEntries.push({ side: 'SELL', price: px, ratio, aggVol: loSellBase, oppVol: hiBuyBase });
                         }
                     }
                 }
 
-                // Sort top-to-bottom by price so vertical tooltip mirrors price ladder order
-                entries.sort((aEntry, bEntry) => bEntry.price - aEntry.price);
+                if (rawEntries.length === 0) continue;
 
-                const hasBuy = entries.some(e => e.side === 'BUY');
-                const hasSell = entries.some(e => e.side === 'SELL');
-                if (hasBuy || hasSell) {
-                    byIdx.set(i, {
-                        hasBuy,
-                        hasSell,
-                        maxBuyRatio,
-                        maxSellRatio,
-                        buyLevels: buyLevels.slice(0, 4),
-                        sellLevels: sellLevels.slice(0, 4),
-                        entries: entries.slice(0, 8),
-                        totalCount: entries.length,
-                        source: sourceLabel
-                    });
+                // Sort top-to-bottom by price and collapse consecutive same-side rows within 0.15% price cluster
+                rawEntries.sort((aEntry, bEntry) => bEntry.price - aEntry.price);
+                const entries = [];
+                for (const ent of rawEntries) {
+                    const prev = entries[entries.length - 1];
+                    const relGap = prev && prev.price > 0 ? Math.abs(prev.price - ent.price) / prev.price : 1;
+                    if (prev && prev.side === ent.side && relGap <= 0.0015) {
+                        if (ent.ratio > prev.ratio) {
+                            prev.price = ent.price;
+                            prev.ratio = ent.ratio;
+                            prev.aggVol = ent.aggVol;
+                            prev.oppVol = ent.oppVol;
+                        }
+                    } else {
+                        entries.push(Object.assign({}, ent));
+                    }
                 }
+
+                const buyEntries = entries.filter(e => e.side === 'BUY');
+                const sellEntries = entries.filter(e => e.side === 'SELL');
+                const maxBuyRatio = buyEntries.reduce((m, e) => Math.max(m, e.ratio), 0);
+                const maxSellRatio = sellEntries.reduce((m, e) => Math.max(m, e.ratio), 0);
+
+                // Require at least 2 stacked/clustered levels OR a very strong >= 5.0x print so single-tick noise doesn't flood the chart
+                const hasBuy = buyEntries.length >= 2 || maxBuyRatio >= 5.0;
+                const hasSell = sellEntries.length >= 2 || maxSellRatio >= 5.0;
+                if (!hasBuy && !hasSell) continue;
+
+                const filteredEntries = entries.filter(e =>
+                    (e.side === 'BUY' && hasBuy) || (e.side === 'SELL' && hasSell)
+                );
+                const buyLevels = buyEntries.map(e => e.price.toFixed(1));
+                const sellLevels = sellEntries.map(e => e.price.toFixed(1));
+
+                byIdx.set(i, {
+                    hasBuy,
+                    hasSell,
+                    maxBuyRatio,
+                    maxSellRatio,
+                    buyLevels: buyLevels.slice(0, 4),
+                    sellLevels: sellLevels.slice(0, 4),
+                    entries: filteredEntries.slice(0, 8),
+                    totalCount: filteredEntries.length,
+                    source: sourceLabel
+                });
             }
             return byIdx;
         }
