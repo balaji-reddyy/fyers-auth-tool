@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.8</strong></span>
-            <span>v2.17.8: Fix ReferenceError (aEntry) in detectCausalVolumeImbalances</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.9</strong></span>
+            <span>v2.17.9: Strict S3-Only Volume Imbalance (Zero Bar Proxy, Auto-Pull & In-Flight Deduplication)</span>
         </footer>
     </div>
 
@@ -2881,8 +2881,8 @@
             const barCb = document.getElementById('ind_vol_imbalance_bar');
             const checked = Boolean(hdrCb?.checked);
             if (barCb) barCb.checked = checked;
-            if (checked && !cachedVolumeHistogramData && !volumeHistogramLoading) {
-                fetchVolumeHistogramChart(true);
+            if (checked && !hasValidS3LadderForActiveChart()) {
+                fetchVolumeHistogramChart(true, false);
             }
             scheduleChartRender();
         }
@@ -2893,25 +2893,26 @@
             onVolImbalanceToggle();
         }
 
-        // FYERS-style Volume Imbalance detector (diagonal/adjacent level ratio >= 3.0x, reusing Ticks config)
+        // Strict S3-Only FYERS-Style Volume Imbalance detector (diagonal/adjacent level ratio >= 3.0x, zero Bar Proxy fallback)
         function detectCausalVolumeImbalances(causalBars, ratioThreshold = 3.0) {
             const byIdx = new Map();
             if (!Array.isArray(causalBars) || causalBars.length === 0) return byIdx;
+            if (!hasValidS3LadderForActiveChart()) return byIdx;
 
+            const mult = getSelectedTickMultiplier();
+            const sourceLabel = `${mult}t S3 Ladder`;
             const hBarsByEpoch = {};
             const hBarsByTime = {};
-            const hasHist = Boolean(cachedVolumeHistogramData && cachedVolumeHistogramData.status === 'ok');
-            if (hasHist) {
-                (cachedVolumeHistogramData.bars || []).forEach(hb => {
-                    hBarsByEpoch[Number(hb.epoch)] = hb;
-                    if (hb.time_ist) hBarsByTime[String(hb.time_ist)] = hb;
-                });
-            }
+            (cachedVolumeHistogramData.bars || []).forEach(hb => {
+                hBarsByEpoch[Number(hb.epoch)] = hb;
+                if (hb.time_ist) hBarsByTime[String(hb.time_ist)] = hb;
+            });
 
             for (let i = 0; i < causalBars.length; i++) {
                 const b = causalBars[i];
-                const hb = hasHist ? (hBarsByEpoch[Number(b.epoch)] || hBarsByTime[String(b.time_ist || '')]) : null;
+                const hb = hBarsByEpoch[Number(b.epoch)] || hBarsByTime[String(b.time_ist || '')];
                 const rows = (hb && Array.isArray(hb.rows)) ? hb.rows : null;
+                if (!rows || rows.length < 2) continue;
 
                 const entries = []; // { side: 'BUY'|'SELL', price, ratio, aggVol, oppVol }
                 const buyLevels = [];
@@ -2919,49 +2920,34 @@
                 let maxBuyRatio = 0;
                 let maxSellRatio = 0;
 
-                if (rows && rows.length >= 2) {
-                    const sorted = [...rows].sort((a, bRow) => Number(a.price_low || 0) - Number(bRow.price_low || 0));
-                    for (let r = 0; r < sorted.length - 1; r++) {
-                        const loRow = sorted[r];
-                        const hiRow = sorted[r + 1];
-                        const loSell = Number(loRow.sell_vol || 0);
-                        const hiBuy = Number(hiRow.buy_vol || 0);
-                        if (loSell > 0 && hiBuy >= loSell * ratioThreshold) {
-                            const ratio = hiBuy / loSell;
-                            if (ratio > maxBuyRatio) maxBuyRatio = ratio;
-                            const px = Number(hiRow.price_low || hiRow.price_high || 0);
-                            if (px > 0) {
-                                buyLevels.push(px.toFixed(1));
-                                entries.push({ side: 'BUY', price: px, ratio, aggVol: hiBuy, oppVol: loSell });
-                            }
-                        }
-                        const hiBuyBase = Number(hiRow.buy_vol || 0);
-                        const loSellBase = Number(loRow.sell_vol || 0);
-                        if (hiBuyBase > 0 && loSellBase >= hiBuyBase * ratioThreshold) {
-                            const ratio = loSellBase / hiBuyBase;
-                            if (ratio > maxSellRatio) maxSellRatio = ratio;
-                            const px = Number(loRow.price_low || loRow.price_high || 0);
-                            if (px > 0) {
-                                sellLevels.push(px.toFixed(1));
-                                entries.push({ side: 'SELL', price: px, ratio, aggVol: loSellBase, oppVol: hiBuyBase });
-                            }
-                        }
-                    }
-                } else {
-                    const bv = Number(b.buy_volume || 0);
-                    const sv = Number(b.sell_volume || 0);
-                    const px = Number(b.close || 0);
-                    if (sv > 0 && bv >= sv * ratioThreshold) {
-                        maxBuyRatio = bv / sv;
+                const sorted = [...rows].sort((aRow, bRow) => Number(aRow.price_low || 0) - Number(bRow.price_low || 0));
+                for (let r = 0; r < sorted.length - 1; r++) {
+                    const loRow = sorted[r];
+                    const hiRow = sorted[r + 1];
+
+                    // Diagonal Buy Imbalance: aggressive buy at higher price >= ratioThreshold * aggressive sell 1 step below
+                    const loSell = Number(loRow.sell_vol || 0);
+                    const hiBuy = Number(hiRow.buy_vol || 0);
+                    if (loSell > 0 && hiBuy >= loSell * ratioThreshold) {
+                        const ratio = hiBuy / loSell;
+                        if (ratio > maxBuyRatio) maxBuyRatio = ratio;
+                        const px = Number(hiRow.price_low || hiRow.price_high || 0);
                         if (px > 0) {
                             buyLevels.push(px.toFixed(1));
-                            entries.push({ side: 'BUY', price: px, ratio: maxBuyRatio, aggVol: bv, oppVol: sv });
+                            entries.push({ side: 'BUY', price: px, ratio, aggVol: hiBuy, oppVol: loSell });
                         }
-                    } else if (bv > 0 && sv >= bv * ratioThreshold) {
-                        maxSellRatio = sv / bv;
+                    }
+
+                    // Diagonal Sell Imbalance: aggressive sell at lower price >= ratioThreshold * aggressive buy 1 step above
+                    const hiBuyBase = Number(hiRow.buy_vol || 0);
+                    const loSellBase = Number(loRow.sell_vol || 0);
+                    if (hiBuyBase > 0 && loSellBase >= hiBuyBase * ratioThreshold) {
+                        const ratio = loSellBase / hiBuyBase;
+                        if (ratio > maxSellRatio) maxSellRatio = ratio;
+                        const px = Number(loRow.price_low || loRow.price_high || 0);
                         if (px > 0) {
                             sellLevels.push(px.toFixed(1));
-                            entries.push({ side: 'SELL', price: px, ratio: maxSellRatio, aggVol: sv, oppVol: bv });
+                            entries.push({ side: 'SELL', price: px, ratio, aggVol: loSellBase, oppVol: hiBuyBase });
                         }
                     }
                 }
@@ -2969,8 +2955,8 @@
                 // Sort top-to-bottom by price so vertical tooltip mirrors price ladder order
                 entries.sort((aEntry, bEntry) => bEntry.price - aEntry.price);
 
-                const hasBuy = buyLevels.length > 0 || maxBuyRatio >= ratioThreshold;
-                const hasSell = sellLevels.length > 0 || maxSellRatio >= ratioThreshold;
+                const hasBuy = entries.some(e => e.side === 'BUY');
+                const hasSell = entries.some(e => e.side === 'SELL');
                 if (hasBuy || hasSell) {
                     byIdx.set(i, {
                         hasBuy,
@@ -2981,7 +2967,7 @@
                         sellLevels: sellLevels.slice(0, 4),
                         entries: entries.slice(0, 8),
                         totalCount: entries.length,
-                        source: rows ? '3t Ladder' : 'Bar Proxy'
+                        source: sourceLabel
                     });
                 }
             }
@@ -3328,6 +3314,7 @@
             updateChartModalHeaderTitle(lookupCachedBucketDayPct(activeChartSymbol, activeChartDate));
             setChartModeUi('candle');
             cachedVolumeHistogramData = null;
+            cachedVolumeHistogramKey = '';
             volumeHistogramLoading = false;
             volumeHistogramError = '';
             crosshairState.active = false;
@@ -3386,12 +3373,13 @@
                 const data = await resp.json();
                 cachedDevVaChartData = data;
                 cachedVolumeHistogramData = null;
+                cachedVolumeHistogramKey = '';
                 stopReplayTimer();
                 replayState.enabled = false;
                 replayState.cursorIdx = (data.bars || []).length - 1;
                 updateReplayHud();
                 resetChartViewport(false);
-                if (isIndChecked('ind_session_vp', false)) { fetchVolumeHistogramChart(true); }
+                if (isIndChecked('ind_session_vp', false) || isIndChecked('ind_vol_imbalance', false)) { fetchVolumeHistogramChart(true); }
 
                 const pva = data.prev_va || {};
                 const cam = pva.camarilla || {};
@@ -3760,8 +3748,30 @@
 
 
         let cachedVolumeHistogramData = null;
+        let cachedVolumeHistogramKey = '';
         let volumeHistogramLoading = false;
         let volumeHistogramError = '';
+        let volumeHistogramInflightKey = '';
+        let volumeHistogramInflightPromise = null;
+
+        function getDesiredVolumeHistogramKey() {
+            const sym = String(activeChartSymbol || '').trim().toUpperCase();
+            const dt = String(activeChartDate || '').trim();
+            const mult = getSelectedTickMultiplier();
+            return (sym && dt) ? `${sym}|${dt}|${mult}` : '';
+        }
+
+        function hasValidS3LadderForActiveChart() {
+            const desiredKey = getDesiredVolumeHistogramKey();
+            return Boolean(
+                desiredKey &&
+                cachedVolumeHistogramData &&
+                cachedVolumeHistogramData.status === 'ok' &&
+                cachedVolumeHistogramKey === desiredKey &&
+                Array.isArray(cachedVolumeHistogramData.bars) &&
+                cachedVolumeHistogramData.bars.length > 0
+            );
+        }
         let yAxisDragState = { active: false, startY: 0, origZoom: 1.0 };
 
         function getActiveChartMode() {
@@ -3856,57 +3866,94 @@
         async function onHistTickMultiplierChanged() {
             const mult = getSelectedTickMultiplier();
             setTickMultiplierUi(mult);
+            cachedVolumeHistogramData = null;
+            cachedVolumeHistogramKey = '';
+            volumeHistogramError = '';
             if (getActiveChartMode() === 'histogram') {
-                await fetchVolumeHistogramChart(false);
-            } else if (isIndChecked('ind_session_vp', false)) {
-                await fetchVolumeHistogramChart(true);
+                await fetchVolumeHistogramChart(false, true);
+            } else if (isIndChecked('ind_session_vp', false) || isIndChecked('ind_vol_imbalance', false)) {
+                await fetchVolumeHistogramChart(true, true);
+            } else {
+                scheduleChartRender();
             }
         }
 
-        async function fetchVolumeHistogramChart(backgroundOnly = false) {
-            if (!activeChartSymbol || !activeChartDate) return;
+        async function fetchVolumeHistogramChart(backgroundOnly = false, forceRefresh = false) {
+            if (!activeChartSymbol || !activeChartDate) return null;
+            const reqSym = String(activeChartSymbol || '').trim().toUpperCase();
+            const reqDate = String(activeChartDate || '').trim();
+            const mult = getSelectedTickMultiplier();
+            const reqKey = `${reqSym}|${reqDate}|${mult}`;
+
+            if (!forceRefresh && hasValidS3LadderForActiveChart()) {
+                return cachedVolumeHistogramData;
+            }
+            if (volumeHistogramInflightPromise && volumeHistogramInflightKey === reqKey) {
+                return volumeHistogramInflightPromise;
+            }
+
             const prog = document.getElementById('chartModalProgressBar');
             const status = document.getElementById('chartModalStatus');
             const hudC = document.getElementById('hudCandleInfo');
             const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
-            const mult = getSelectedTickMultiplier();
 
             volumeHistogramLoading = true;
             volumeHistogramError = '';
+            volumeHistogramInflightKey = reqKey;
             if (prog) prog.classList.remove('hidden');
-            const loadMsg = `Loading S3 Volume Histogram (${mult} ticks) for ${activeChartSymbol} (${activeChartDate})...`;
+            const loadMsg = `Loading S3 Footprint Ladder (${mult} ticks) for ${reqSym} (${reqDate})...`;
             if (status) status.textContent = loadMsg;
-            if (hudC) hudC.textContent = loadMsg;
-            renderDevelopingVaChart();
+            if (hudC && !backgroundOnly) hudC.textContent = loadMsg;
+            scheduleChartRender();
 
-            try {
-                let url = `${PROFILES_API_URL}?req_type=volume_histogram&symbol=${encodeURIComponent(activeChartSymbol)}&trade_date=${encodeURIComponent(activeChartDate)}&tick_multiplier=${mult}`;
-                if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+            const runner = (async () => {
+                try {
+                    let url = `${PROFILES_API_URL}?req_type=volume_histogram&symbol=${encodeURIComponent(reqSym)}&trade_date=${encodeURIComponent(reqDate)}&tick_multiplier=${mult}`;
+                    if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
 
-                const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
-                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                const data = await resp.json();
-                cachedVolumeHistogramData = data;
+                    const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                    const data = await resp.json();
 
-                if (data.status !== 'ok') {
-                    volumeHistogramError = data.message || data.error || 'S3 footprint cache miss for histogram.';
-                    if (status) status.textContent = volumeHistogramError;
-                    if (hudC) hudC.textContent = volumeHistogramError;
-                } else {
-                    volumeHistogramError = '';
-                    const okMsg = `S3 Histogram: ${data.bar_count || 0} bars | Ref Prev Close ${data.ref_prev_close} | Tick ${data.base_tick_size} x ${data.tick_multiplier} = ${data.bucket_width}`;
-                    if (status) status.textContent = okMsg;
-                    if (hudC) hudC.textContent = okMsg;
+                    // Ignore stale response if user switched symbol/date/ticks while in flight
+                    if (getDesiredVolumeHistogramKey() !== reqKey) return null;
+
+                    cachedVolumeHistogramData = data;
+                    cachedVolumeHistogramKey = reqKey;
+
+                    if (data.status !== 'ok' || !Array.isArray(data.bars) || data.bars.length === 0) {
+                        volumeHistogramError = data.message || data.error || `S3 footprint ladder unavailable for ${reqSym} (${reqDate}, ${mult}t).`;
+                        if (status) status.textContent = volumeHistogramError;
+                        if (hudC && !backgroundOnly) hudC.textContent = volumeHistogramError;
+                    } else {
+                        volumeHistogramError = '';
+                        const okMsg = `S3 Ladder Ready (${mult}t): ${data.bar_count || data.bars.length} bars | Ref Prev Close ${data.ref_prev_close} | Width ${data.bucket_width}`;
+                        if (status) status.textContent = okMsg;
+                        if (hudC && !backgroundOnly) hudC.textContent = okMsg;
+                    }
+                    return data;
+                } catch (err) {
+                    if (getDesiredVolumeHistogramKey() === reqKey) {
+                        cachedVolumeHistogramData = null;
+                        cachedVolumeHistogramKey = '';
+                        volumeHistogramError = `S3 Ladder fetch error: ${err.message}`;
+                        if (status) status.textContent = volumeHistogramError;
+                        if (hudC && !backgroundOnly) hudC.textContent = volumeHistogramError;
+                    }
+                    return null;
+                } finally {
+                    if (volumeHistogramInflightKey === reqKey) {
+                        volumeHistogramInflightKey = '';
+                        volumeHistogramInflightPromise = null;
+                    }
+                    volumeHistogramLoading = false;
+                    if (prog) prog.classList.add('hidden');
+                    scheduleChartRender();
                 }
-            } catch (err) {
-                volumeHistogramError = `Histogram error: ${err.message}`;
-                if (status) status.textContent = volumeHistogramError;
-                if (hudC) hudC.textContent = volumeHistogramError;
-            } finally {
-                volumeHistogramLoading = false;
-                if (prog) prog.classList.add('hidden');
-                renderDevelopingVaChart();
-            }
+            })();
+
+            volumeHistogramInflightPromise = runner;
+            return runner;
         }
 
         let chartRenderRafId = null;
@@ -4625,9 +4672,32 @@
                 ctx.restore();
             }
 
-            // Optional FYERS-Style Volume Imbalance Badges (OFF by default, strictly causal up to causalEndIdx)
+            // Optional Strict S3-Only FYERS-Style Volume Imbalance Badges (OFF by default, strictly causal up to causalEndIdx)
             const showVolImb = isIndChecked('ind_vol_imbalance', false);
+            if (showVolImb && !hasValidS3LadderForActiveChart() && !volumeHistogramLoading && !volumeHistogramError) {
+                fetchVolumeHistogramChart(true, false);
+            }
             const imbMap = showVolImb ? detectCausalVolumeImbalances(causalAllBars, 3.0) : null;
+            if (showVolImb && !hasValidS3LadderForActiveChart()) {
+                ctx.save();
+                const pillY = padT + (replayState.enabled ? 30 : 6) + (showStopVol ? 38 : 0);
+                const isErr = Boolean(volumeHistogramError) && !volumeHistogramLoading;
+                const msgTxt = volumeHistogramLoading
+                    ? `VOL IMB (${getSelectedTickMultiplier()}t): Pulling S3 footprint ladder...`
+                    : `VOL IMB (${getSelectedTickMultiplier()}t): ${volumeHistogramError || 'S3 footprint ladder unavailable'}`;
+                ctx.font = 'bold 10px monospace';
+                const boxW = Math.min(plotW - 16, Math.max(250, ctx.measureText(msgTxt).width + 16));
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+                ctx.strokeStyle = isErr ? '#fb7185' : '#38bdf8';
+                ctx.lineWidth = 1;
+                ctx.fillRect(padL + 8, pillY, boxW, 19);
+                ctx.strokeRect(padL + 8, pillY, boxW, 19);
+                ctx.fillStyle = isErr ? '#fda4af' : '#7dd3fc';
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'alphabetic';
+                ctx.fillText(msgTxt, padL + 14, pillY + 13);
+                ctx.restore();
+            }
             if (showVolImb && imbMap && imbMap.size > 0) {
                 ctx.save();
                 bars.forEach((b, i) => {
