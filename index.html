@@ -473,6 +473,34 @@
                         </button>
                     </div>
                 </div>
+
+                <!-- S3 Date-Scoped Generic Export Bundle Bar (5-min Presigned ZIP) -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-slate-800 items-center">
+                    <div class="sm:col-span-3">
+                        <select id="vaExportBucketFilter" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-cyan-300 focus:ring-2 focus:ring-cyan-500 outline-none" title="Bucket scope for manifest.csv">
+                            <option value="ALL">Export Scope: All Buckets</option>
+                            <option value="ABOVE_VAH">Above Prior VAH Only</option>
+                            <option value="BELOW_VAL">Below Prior VAL Only</option>
+                            <option value="BETWEEN_VA">Between VAH &amp; VAL Only</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-5">
+                        <input type="text" id="vaExportLadderSymbols" placeholder="Optional ladders (e.g. GODREJPROP,INFY)..." class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono uppercase text-slate-200 focus:ring-2 focus:ring-cyan-500 outline-none" title="Comma-separated symbols to include full S3 footprint ladders (max 30)">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <select id="vaExportAutoLadders" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-300 focus:ring-2 focus:ring-cyan-500 outline-none" title="Auto-include top movers' full ladders if symbol list is empty">
+                            <option value="0" selected>Auto Ladders: 0</option>
+                            <option value="5">Auto Top 5</option>
+                            <option value="10">Auto Top 10</option>
+                            <option value="15">Auto Top 15</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <button type="button" id="btnExportS3Bundle" onclick="exportMoneyZoneS3Bundle()" class="w-full bg-cyan-600 hover:bg-cyan-500 py-1.5 px-2.5 rounded text-xs font-semibold text-white transition shadow" title="Build date-scoped ZIP in S3 (manifest.csv + selected ladders) with 5-minute presigned download link">
+                            Export ZIP (5m)
+                        </button>
+                    </div>
+                </div>
             </div>
 
             <!-- Full-Width Indeterminate Progress Bar -->
@@ -580,8 +608,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.15.9</strong></span>
-            <span>Chart: Inst. Footprint (Default ON, OHLC Range Proxy &amp; Darker Sub-Panel Tint)</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.16.0</strong></span>
+            <span>Money Zone: Date-Scoped S3 Export ZIP (5m Presigned URL) &amp; Inst. Footprint</span>
         </footer>
     </div>
 
@@ -1431,6 +1459,67 @@
                     </tr>
                 `;
             }).join('');
+        }
+
+        async function exportMoneyZoneS3Bundle() {
+            initVaBucketsDate();
+            const isoDate = document.getElementById('vaTradeDateInput')?.value || '';
+            const tradeDate = formatDateToDDMMYYYY(isoDate);
+            if (!tradeDate) {
+                setVaStatus('Please select a valid trade date before exporting.');
+                return;
+            }
+
+            const bucketFilter = (document.getElementById('vaExportBucketFilter')?.value || 'ALL').trim();
+            const rawLadders = (document.getElementById('vaExportLadderSymbols')?.value || '').trim().toUpperCase();
+            const searchSym = (document.getElementById('vaSymbolSearchInput')?.value || '').trim().toUpperCase();
+            const ladderSymbols = rawLadders || searchSym;
+            const autoLadders = parseInt(document.getElementById('vaExportAutoLadders')?.value || '0', 10) || 0;
+
+            const btn = document.getElementById('btnExportS3Bundle');
+            const progressBar = document.getElementById('vaProgressBar');
+            const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+
+            if (progressBar) progressBar.classList.remove('hidden');
+            if (btn) btn.disabled = true;
+            setVaStatus(`${tradeDate}: Building S3 export ZIP (${bucketFilter})...`);
+
+            try {
+                let url = `${PROFILES_API_URL}?req_type=export_bundle&trade_date=${encodeURIComponent(tradeDate)}&bucket_filter=${encodeURIComponent(bucketFilter)}&auto_ladders=${autoLadders}`;
+                if (ladderSymbols) {
+                    url += `&ladder_symbols=${encodeURIComponent(ladderSymbols)}`;
+                }
+                if (passcode) {
+                    url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+                }
+
+                const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                const data = await resp.json();
+
+                if (data.status !== 'ok' || !data.download_url) {
+                    throw new Error(data.error || data.message || 'Export bundle generation failed.');
+                }
+
+                const sizeKb = ((Number(data.zip_size_bytes) || 0) / 1024).toFixed(1);
+                const ttlMin = Math.round((Number(data.ttl_seconds) || 300) / 60);
+                setVaStatus(
+                    `${tradeDate}: Export ready (${data.zip_filename}, ${sizeKb} KB, ${data.manifest_row_count || 0} rows, ${data.included_ladder_count || 0} ladders) — Downloading (link valid ${ttlMin}m)...`
+                );
+
+                const a = document.createElement('a');
+                a.href = data.download_url;
+                a.download = data.zip_filename || `quant_export_${tradeDate}.zip`;
+                a.rel = 'noopener noreferrer';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            } catch (err) {
+                setVaStatus(`${tradeDate}: Export error — ${err.message}`);
+            } finally {
+                if (progressBar) progressBar.classList.add('hidden');
+                if (btn) btn.disabled = false;
+            }
         }
 
         async function fetchVaOpenBuckets() {
