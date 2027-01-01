@@ -548,7 +548,7 @@
                 <div id="vaCardAbove" class="border border-emerald-800/60 rounded-lg bg-slate-900/40 overflow-hidden transition-all">
                     <div class="bg-emerald-950/60 px-3 py-2 border-b border-emerald-800/50 flex items-center justify-between gap-2">
                         <span class="text-xs font-bold text-emerald-300">Above Prior VAH (1st 5m Close &gt; VAH)</span>
-                        <button type="button" id="vaMaxBtnAbove" onclick="toggleVaBucketMax('above')" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-emerald-900/80 hover:bg-emerald-800 text-emerald-200 border border-emerald-700/60 shrink-0 transition">Expand</button>
+                        <button type="button" id="vaMaxBtnAbove" onclick="toggleVaBucketMax('above')" title="Expand Bucket" aria-label="Expand Bucket" class="p-1 rounded bg-emerald-900/80 hover:bg-emerald-800 text-emerald-200 border border-emerald-700/60 shrink-0 transition inline-flex items-center justify-center"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg></button>
                     </div>
                     <div id="vaScrollAbove" class="overflow-x-auto max-h-[26rem] overflow-y-auto">
                         <table class="min-w-full divide-y divide-slate-800 text-xs">
@@ -572,7 +572,7 @@
                 <div id="vaCardBelow" class="border border-rose-800/60 rounded-lg bg-slate-900/40 overflow-hidden transition-all">
                     <div class="bg-rose-950/60 px-3 py-2 border-b border-rose-800/50 flex items-center justify-between gap-2">
                         <span class="text-xs font-bold text-rose-300">Below Prior VAL (1st 5m Close &lt; VAL)</span>
-                        <button type="button" id="vaMaxBtnBelow" onclick="toggleVaBucketMax('below')" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-rose-900/80 hover:bg-rose-800 text-rose-200 border border-rose-700/60 shrink-0 transition">Expand</button>
+                        <button type="button" id="vaMaxBtnBelow" onclick="toggleVaBucketMax('below')" title="Expand Bucket" aria-label="Expand Bucket" class="p-1 rounded bg-rose-900/80 hover:bg-rose-800 text-rose-200 border border-rose-700/60 shrink-0 transition inline-flex items-center justify-center"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg></button>
                     </div>
                     <div id="vaScrollBelow" class="overflow-x-auto max-h-[26rem] overflow-y-auto">
                         <table class="min-w-full divide-y divide-slate-800 text-xs">
@@ -596,7 +596,7 @@
                 <div id="vaCardBetween" class="border border-amber-800/60 rounded-lg bg-slate-900/40 overflow-hidden transition-all">
                     <div class="bg-amber-950/60 px-3 py-2 border-b border-amber-800/50 flex items-center justify-between gap-2">
                         <span class="text-xs font-bold text-amber-300">Between VAH &amp; VAL (VAL &le; 1st 5m Close &le; VAH)</span>
-                        <button type="button" id="vaMaxBtnBetween" onclick="toggleVaBucketMax('between')" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-amber-900/80 hover:bg-amber-800 text-amber-200 border border-amber-700/60 shrink-0 transition">Expand</button>
+                        <button type="button" id="vaMaxBtnBetween" onclick="toggleVaBucketMax('between')" title="Expand Bucket" aria-label="Expand Bucket" class="p-1 rounded bg-amber-900/80 hover:bg-amber-800 text-amber-200 border border-amber-700/60 shrink-0 transition inline-flex items-center justify-center"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg></button>
                     </div>
                     <div id="vaScrollBetween" class="overflow-x-auto max-h-[26rem] overflow-y-auto">
                         <table class="min-w-full divide-y divide-slate-800 text-xs">
@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.1</strong></span>
-            <span>Chart Fix (v2.17.1): Eliminate Hover Flicker via rAF Render Coalescing &amp; Fixed-Slot Header Badges</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.2</strong></span>
+            <span>v2.17.2: Auto-Render Partial Dates + Warning Banner, Replay HVN/LVN Bands, Optional Stopping Vol &amp; Bucket Icons</span>
         </footer>
     </div>
 
@@ -653,8 +653,11 @@
                             <option value="6">6</option>
                             <option value="7">7</option>
                         </select>
-                        <label class="flex items-center gap-1 cursor-pointer text-cyan-300 ml-1.5" title="Toggle Right-Side Horizontal Session Volume Profile (Off by default, driven by Ticks selector & NSE tick table)">
+                        <label class="flex items-center gap-1 cursor-pointer text-cyan-300 ml-1.5" title="Toggle Right-Side Horizontal Session Volume Profile + Replay HVN/LVN Bands (Off by default)">
                             <input type="checkbox" id="ind_session_vp" onchange="onSessionVpToggle()" class="accent-cyan-400"> Session VP
+                        </label>
+                        <label class="flex items-center gap-1 cursor-pointer text-amber-300 ml-1.5" title="Optional UI-Only Stopping Volume / Absorption Feed (Off by default; plots icons & updates during Replay)">
+                            <input type="checkbox" id="ind_stopping_vol" onchange="onStoppingVolToggle()" class="accent-amber-400"> Stop Vol
                         </label>
                         <label class="flex items-center gap-1 cursor-pointer text-slate-300 ml-1.5">
                             <input type="checkbox" id="ind_hide_subpanel_hdr" onchange="syncHideSubpanelFromHeader(this.checked)" class="accent-orange-500"> Hide Vol/CVD
@@ -790,8 +793,11 @@
                         <option value="7">7</option>
                     </select>
                 </span>
-                <label class="flex items-center gap-1 cursor-pointer text-cyan-300" title="Right-side Horizontal Session Volume Profile (Off by default)">
+                <label class="flex items-center gap-1 cursor-pointer text-cyan-300" title="Right-side Horizontal Session Volume Profile + Replay HVN/LVN Bands (Off by default)">
                     <input type="checkbox" id="ind_session_vp_bar" onchange="syncSessionVpFromBar(this.checked)" class="accent-cyan-400"> Session VP
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-amber-300" title="Optional UI-Only Stopping Volume / Absorption Alerts (Off by default)">
+                    <input type="checkbox" id="ind_stopping_vol_bar" onchange="syncStoppingVolFromBar(this.checked)" class="accent-amber-400"> Stop Vol
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-slate-300">
                     <input type="checkbox" id="ind_hide_subpanel" onchange="toggleChartSubpanelVisibility()" class="accent-orange-500"> Hide Vol/CVD
@@ -895,9 +901,32 @@
             }
         });
 
-        function setVaStatus(msg) {
+        function setVaStatus(msg, tone = 'normal') {
             const el = document.getElementById('vaStatusMsg');
-            if (el) el.textContent = msg;
+            if (!el) return;
+            el.textContent = msg;
+            el.classList.remove(
+                'text-slate-300', 'bg-slate-900/60', 'border-slate-800',
+                'text-amber-200', 'bg-amber-950/50', 'border-amber-600/60',
+                'text-rose-200', 'bg-rose-950/50', 'border-rose-600/60'
+            );
+            if (tone === 'warn') {
+                el.classList.add('text-amber-200', 'bg-amber-950/50', 'border-amber-600/60');
+            } else if (tone === 'error') {
+                el.classList.add('text-rose-200', 'bg-rose-950/50', 'border-rose-600/60');
+            } else {
+                el.classList.add('text-slate-300', 'bg-slate-900/60', 'border-slate-800');
+            }
+        }
+
+        function resetVaBucketDisplayForDate(tradeDate) {
+            cachedVaBucketsData = {
+                trade_date: tradeDate,
+                buckets: { above_vah: [], below_val: [], between_va: [], no_data: [] },
+                universe: { total_universe_count: 0 },
+                batch_meta: { cache_hits: 0, computed_now: 0, deferred_remaining: 0 }
+            };
+            applyVaBucketView(true);
         }
 
         function initVaBucketsDate() {
@@ -916,9 +945,9 @@
             const tradeDate = formatDateToDDMMYYYY(isoDate);
             if (!tradeDate) return;
 
-            cachedVaBucketsData = null;
             cachedDvaBreachesMap = {};
             cachedDvaBreachesDate = tradeDate;
+            resetVaBucketDisplayForDate(tradeDate);
             await checkVaDateCacheStatus(tradeDate);
         }
 
@@ -926,15 +955,23 @@
             const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
             const progressBar = document.getElementById('vaProgressBar');
             if (progressBar) progressBar.classList.remove('hidden');
-            setVaStatus(`${tradeDate}: Checking cache status...`);
+            setVaStatus(`${tradeDate}: Loading cached data...`);
 
             try {
-                let vaUrl = `${PROFILES_API_URL}?req_type=value_area_open&trade_date=${encodeURIComponent(tradeDate)}&batch_size=1&force_recalculate=false`;
+                // batch_size=0 reads & returns all already-cached rows for tradeDate without forcing new FYERS fetches
+                let vaUrl = `${PROFILES_API_URL}?req_type=value_area_open&trade_date=${encodeURIComponent(tradeDate)}&batch_size=0&force_recalculate=false`;
                 if (passcode) vaUrl += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
 
                 const resp = await fetch(vaUrl, { method: 'GET', headers: { 'Accept': 'application/json' } });
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                 const data = await resp.json();
+
+                // Guard against race if user switched dates while request was in flight
+                const currentSelectedDate = formatDateToDDMMYYYY(document.getElementById('vaTradeDateInput')?.value || '');
+                if (currentSelectedDate && currentSelectedDate !== tradeDate) return;
+
+                cachedVaBucketsData = data;
+                applyVaBucketView(true);
 
                 const uniTotal = Number(data.universe?.total_universe_count || 0);
                 const bm = data.batch_meta || {};
@@ -942,16 +979,24 @@
                 const computedNow = Number(bm.computed_now || 0);
                 const deferred = Number(bm.deferred_remaining || 0);
                 const bucketReadyCount = cacheHits + computedNow;
+                const b = data.buckets || {};
+                const renderedCount = (b.above_vah?.length || 0) + (b.below_val?.length || 0) + (b.between_va?.length || 0);
 
                 if (deferred === 0 && bucketReadyCount > 0) {
-                    cachedVaBucketsData = data;
-                    applyVaBucketView(true);
-                    setVaStatus(`${tradeDate}: Cached (${bucketReadyCount}/${uniTotal || bucketReadyCount} stocks) — Ready for Analyze & filters.`);
+                    setVaStatus(`${tradeDate}: Loaded ${renderedCount} stocks (${bucketReadyCount}/${uniTotal || bucketReadyCount} cached).`);
+                } else if (bucketReadyCount > 0) {
+                    setVaStatus(
+                        `⚠ Warning (${tradeDate}): Showing ${renderedCount} available stocks (${bucketReadyCount}/${uniTotal || '?'} cached, ${deferred} missing — Sync optional).`,
+                        'warn'
+                    );
                 } else {
-                    setVaStatus(`${tradeDate}: Partial/uncached (${bucketReadyCount}/${uniTotal || '?'} cached, ${deferred} remaining) — Click Sync.`);
+                    setVaStatus(
+                        `⚠ Warning (${tradeDate}): No cached data found yet (0/${uniTotal || '?'} cached — click Sync or Analyze to fetch).`,
+                        'warn'
+                    );
                 }
             } catch (err) {
-                setVaStatus(`${tradeDate}: Cache check failed (${err.message}).`);
+                setVaStatus(`${tradeDate}: Cache check failed (${err.message}).`, 'error');
             } finally {
                 if (progressBar) progressBar.classList.add('hidden');
             }
@@ -983,6 +1028,9 @@
 
         let activeVaMaxBucket = null;
 
+        const VA_BUCKET_MAX_SVG = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>`;
+        const VA_BUCKET_MIN_SVG = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>`;
+
         function toggleVaBucketMax(bucketKey) {
             const keys = ['above', 'below', 'between'];
             const map = {
@@ -1003,19 +1051,25 @@
                     cardEl.classList.remove('hidden', 'lg:col-span-3');
                     scrollEl.classList.remove('max-h-[42rem]');
                     scrollEl.classList.add('max-h-[26rem]');
-                    btnEl.textContent = 'Expand';
+                    btnEl.innerHTML = VA_BUCKET_MAX_SVG;
+                    btnEl.title = 'Expand Bucket';
+                    btnEl.setAttribute('aria-label', 'Expand Bucket');
                 } else if (activeVaMaxBucket === k) {
                     cardEl.classList.remove('hidden');
                     cardEl.classList.add('lg:col-span-3');
                     scrollEl.classList.remove('max-h-[26rem]');
                     scrollEl.classList.add('max-h-[42rem]');
-                    btnEl.textContent = 'Minimize';
+                    btnEl.innerHTML = VA_BUCKET_MIN_SVG;
+                    btnEl.title = 'Minimize Bucket';
+                    btnEl.setAttribute('aria-label', 'Minimize Bucket');
                 } else {
                     cardEl.classList.add('hidden');
                     cardEl.classList.remove('lg:col-span-3');
                     scrollEl.classList.remove('max-h-[42rem]');
                     scrollEl.classList.add('max-h-[26rem]');
-                    btnEl.textContent = 'Expand';
+                    btnEl.innerHTML = VA_BUCKET_MAX_SVG;
+                    btnEl.title = 'Expand Bucket';
+                    btnEl.setAttribute('aria-label', 'Expand Bucket');
                 }
             });
         }
@@ -1425,10 +1479,15 @@
             if (dvaFilter && dvaFilter !== 'ALL') parts.push(`dVA:${dvaFilter} (${Object.keys(useDvaMap).length} scanned)`);
 
             if (parts.length > 0) {
-                setVaStatus(`${tDate} [${parts.join(', ')}]: ${totalMatches} match(es).`);
+                const warnSuffix = deferred > 0 ? ` ⚠ (${deferred} uncached)` : '';
+                setVaStatus(`${tDate} [${parts.join(', ')}]: ${totalMatches} match(es)${warnSuffix}.`, deferred > 0 ? 'warn' : 'normal');
+            } else if (deferred > 0) {
+                setVaStatus(
+                    `⚠ Warning (${tDate}): Showing ${totalMatches} stocks (${cachedCnt}/${uniTotal || cachedCnt} cached, ${deferred} gap(s) — Sync optional).`,
+                    'warn'
+                );
             } else {
-                const remTxt = deferred > 0 ? ` | ${deferred} uncached (click Sync)` : '';
-                setVaStatus(`${tDate}: ${totalMatches} stocks loaded (${cachedCnt}/${uniTotal || cachedCnt} cached)${remTxt}.`);
+                setVaStatus(`${tDate}: ${totalMatches} stocks loaded (${cachedCnt}/${uniTotal || cachedCnt} cached).`, 'normal');
             }
         }
 
@@ -2706,6 +2765,11 @@
             }
 
             const rows = Array.from(map.values()).sort((a, b) => b.binIdx - a.binIdx);
+            const activeVols = rows.map(r => r.total).filter(v => v > 0).sort((a, b) => a - b);
+            const medianVol = activeVols.length > 0 ? activeVols[Math.floor(activeVols.length / 2)] : 0;
+            const hvnThreshold = medianVol > 0 ? medianVol * 1.45 : Infinity;
+            const lvnThreshold = medianVol > 0 ? medianVol * 0.55 : 0;
+
             rows.forEach(r => {
                 totalVol += r.total;
                 if (r.total > maxRowVol) maxRowVol = r.total;
@@ -2715,9 +2779,93 @@
                 }
                 r.buyPct = r.total > 0 ? (r.buy / r.total) * 100.0 : 0.0;
                 r.sellPct = r.total > 0 ? (r.sell / r.total) * 100.0 : 0.0;
+                r.nodeType = (r.total >= hvnThreshold && r.total > 0)
+                    ? 'HVN'
+                    : ((r.total > 0 && r.total <= lvnThreshold) ? 'LVN' : 'NORMAL');
             });
 
-            return { rows, maxRowVol, totalVol, pocPrice };
+            return { rows, maxRowVol, totalVol, pocPrice, medianVol, hvnThreshold, lvnThreshold };
+        }
+
+        function onStoppingVolToggle() {
+            const hdrCb = document.getElementById('ind_stopping_vol');
+            const barCb = document.getElementById('ind_stopping_vol_bar');
+            const checked = Boolean(hdrCb?.checked);
+            if (barCb) barCb.checked = checked;
+            scheduleChartRender();
+        }
+
+        function syncStoppingVolFromBar(checked) {
+            const hdrCb = document.getElementById('ind_stopping_vol');
+            if (hdrCb) hdrCb.checked = Boolean(checked);
+            onStoppingVolToggle();
+        }
+
+        // Strictly causal UI-only Stopping Volume / Absorption detector (uses only bars 0..endIdx)
+        function detectCausalStoppingVolumeEvents(causalBars, stepSize) {
+            const alerts = [];
+            if (!Array.isArray(causalBars) || causalBars.length < 4) return alerts;
+
+            for (let i = 3; i < causalBars.length; i++) {
+                const b = causalBars[i];
+                const o = Number(b.open || 0);
+                const h = Number(b.high || 0);
+                const l = Number(b.low || 0);
+                const c = Number(b.close || 0);
+                const buyV = Number(b.buy_volume || 0);
+                const sellV = Number(b.sell_volume || 0);
+                const vol = (buyV + sellV) > 0 ? (buyV + sellV) : Number(b.volume || 0);
+                if (vol <= 0 || h <= l) continue;
+
+                // Trailing causal 6-bar average volume & spread (zero future look-ahead)
+                const winStart = Math.max(0, i - 6);
+                let sumVol = 0, sumRng = 0, cnt = 0;
+                for (let k = winStart; k < i; k++) {
+                    const kb = causalBars[k];
+                    const kv = (Number(kb.buy_volume || 0) + Number(kb.sell_volume || 0)) || Number(kb.volume || 0);
+                    const kr = Math.max(0, Number(kb.high || 0) - Number(kb.low || 0));
+                    if (kv > 0) { sumVol += kv; sumRng += kr; cnt++; }
+                }
+                if (cnt < 2) continue;
+                const avgVol = sumVol / cnt;
+                const avgRng = Math.max(stepSize || 0.05, sumRng / cnt);
+                const rvol = vol / Math.max(1, avgVol);
+                if (rvol < 1.45) continue;
+
+                const rng = Math.max(1e-6, h - l);
+                const bodyRatio = Math.abs(c - o) / rng;
+                const lowerWickRatio = (Math.min(o, c) - l) / rng;
+                const upperWickRatio = (h - Math.max(o, c)) / rng;
+                const deltaPct = (buyV + sellV) > 0 ? ((buyV - sellV) / (buyV + sellV)) * 100.0 : 0.0;
+
+                const prevClose = Number(causalBars[i - 1].close || o);
+                const priorDown = c <= prevClose || Number(causalBars[i - 1].close || 0) < Number(causalBars[i - 1].open || 0);
+                const priorUp = c >= prevClose || Number(causalBars[i - 1].close || 0) > Number(causalBars[i - 1].open || 0);
+
+                // Bullish Stopping Volume (Bid Absorption): high volume on down move with long lower wick or compact churn + non-bearish close/delta
+                const isBidStop = priorDown && (
+                    (lowerWickRatio >= 0.42 && deltaPct > -15) ||
+                    (bodyRatio <= 0.32 && rng <= avgRng * 1.15 && deltaPct >= 5)
+                );
+                // Bearish Stopping Volume (Supply Absorption): high volume on up move with long upper wick or compact churn + non-bullish close/delta
+                const isAskStop = priorUp && (
+                    (upperWickRatio >= 0.42 && deltaPct < 15) ||
+                    (bodyRatio <= 0.32 && rng <= avgRng * 1.15 && deltaPct <= -5)
+                );
+
+                if (isBidStop || isAskStop) {
+                    alerts.push({
+                        idx: i,
+                        time_ist: b.time_ist || '',
+                        side: isBidStop ? 'BID_STOP' : 'ASK_STOP',
+                        price: isBidStop ? l : h,
+                        close: c,
+                        rvol,
+                        deltaPct
+                    });
+                }
+            }
+            return alerts;
         }
 
         // Compute strictly causal 70% Value Area (dVAH, dPOC, dVAL) from cumulative volume bins up to bar i
@@ -4117,26 +4265,50 @@
                     const sellW = Math.max(0, totalW - buyW);
                     const barTop = ry - rowH / 2;
 
+                    // Subtle HVN / LVN full-rail row tint + optional chart projection during Replay
+                    if (r.nodeType === 'HVN') {
+                        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+                        ctx.fillRect(railX + 1, barTop - 0.5, railInnerW - 2, rowH + 1);
+                        if (replayState.enabled) {
+                            ctx.fillStyle = 'rgba(56, 189, 248, 0.05)';
+                            ctx.fillRect(padL, barTop, plotW, rowH);
+                        }
+                    } else if (r.nodeType === 'LVN') {
+                        ctx.fillStyle = 'rgba(168, 85, 247, 0.12)';
+                        ctx.fillRect(railX + 1, barTop - 0.5, railInnerW - 2, rowH + 1);
+                        if (replayState.enabled) {
+                            ctx.fillStyle = 'rgba(168, 85, 247, 0.045)';
+                            ctx.fillRect(padL, barTop, plotW, rowH);
+                        }
+                    }
+
                     if (buyW > 0) {
-                        ctx.fillStyle = 'rgba(16, 185, 129, 0.75)';
+                        ctx.fillStyle = 'rgba(16, 185, 129, 0.78)';
                         ctx.fillRect(railX + 3, barTop, buyW, rowH);
                     }
                     if (sellW > 0) {
-                        ctx.fillStyle = 'rgba(244, 63, 94, 0.78)';
+                        ctx.fillStyle = 'rgba(244, 63, 94, 0.80)';
                         ctx.fillRect(railX + 3 + buyW, barTop, sellW, rowH);
                     }
                     if (Math.abs(r.price - vp.pocPrice) < vpTickCfg.stepSize * 0.25) {
                         ctx.strokeStyle = '#facc15';
-                        ctx.lineWidth = 1.2;
+                        ctx.lineWidth = 1.3;
                         ctx.strokeRect(railX + 2.5, barTop - 0.5, Math.max(4, totalW + 1), rowH + 1);
+                    } else if (r.nodeType === 'HVN') {
+                        ctx.fillStyle = '#38bdf8';
+                        ctx.fillRect(railX + railInnerW - 3.5, barTop, 2.5, rowH);
+                    } else if (r.nodeType === 'LVN') {
+                        ctx.fillStyle = '#c084fc';
+                        ctx.fillRect(railX + railInnerW - 3.5, barTop, 2.5, rowH);
                     }
 
                     if (rowH >= 9.5 && totalW > 18) {
+                        const nodeTag = r.nodeType === 'HVN' ? ' [HVN]' : (r.nodeType === 'LVN' ? ' [LVN]' : '');
                         ctx.fillStyle = '#f8fafc';
                         ctx.font = '9px monospace';
                         ctx.textAlign = 'left';
                         ctx.fillText(
-                            `${formatCompactVol(r.total)} (${Math.round(r.buyPct)}B/${Math.round(r.sellPct)}S)`,
+                            `${formatCompactVol(r.total)} (${Math.round(r.buyPct)}B/${Math.round(r.sellPct)}S)${nodeTag}`,
                             railX + 5,
                             ry + 3
                         );
@@ -4159,10 +4331,73 @@
                         ctx.strokeRect(railX + 2, padT + plotH - 28, railInnerW - 4, 26);
                         ctx.fillStyle = '#fdba74';
                         ctx.font = '9.5px monospace';
-                        ctx.fillText(`${nearest.price.toFixed(2)}: ${formatCompactVol(nearest.total)}`, railX + 5, padT + plotH - 17);
+                        const nLbl = nearest.nodeType && nearest.nodeType !== 'NORMAL' ? ` [${nearest.nodeType}]` : '';
+                        ctx.fillText(`${nearest.price.toFixed(2)}: ${formatCompactVol(nearest.total)}${nLbl}`, railX + 5, padT + plotH - 17);
                         ctx.fillStyle = '#e2e8f0';
                         ctx.fillText(`B ${nearest.buyPct.toFixed(0)}% (${formatCompactVol(nearest.buy)}) | S ${nearest.sellPct.toFixed(0)}%`, railX + 5, padT + plotH - 6);
                     }
+                }
+                ctx.restore();
+            }
+
+            // Optional UI-Only Stopping Volume / Absorption Icons (strictly causal up to causalEndIdx, active in Replay too)
+            const showStopVol = isIndChecked('ind_stopping_vol', false);
+            if (showStopVol) {
+                const stopEvents = detectCausalStoppingVolumeEvents(causalAllBars, vpTickCfg.stepSize);
+                ctx.save();
+                stopEvents.forEach(ev => {
+                    if (ev.idx < viewStart || ev.idx > viewEnd) return;
+                    const localI = ev.idx - viewStart;
+                    const cx = xOf(localI);
+                    const isBid = ev.side === 'BID_STOP';
+                    const anchorY = isBid
+                        ? Math.min(padT + plotH - 12, yOf(ev.price) + 16)
+                        : Math.max(padT + 14, yOf(ev.price) - 16);
+                    const r = 6.5;
+
+                    // Octagon stop-sign badge
+                    ctx.beginPath();
+                    for (let s = 0; s < 8; s++) {
+                        const ang = (Math.PI / 8) + s * (Math.PI / 4);
+                        const vx = cx + r * Math.cos(ang);
+                        const vy = anchorY + r * Math.sin(ang);
+                        if (s === 0) ctx.moveTo(vx, vy);
+                        else ctx.lineTo(vx, vy);
+                    }
+                    ctx.closePath();
+                    ctx.fillStyle = isBid ? 'rgba(16, 185, 129, 0.92)' : 'rgba(245, 158, 11, 0.94)';
+                    ctx.fill();
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+
+                    // Inner 'S' glyph
+                    ctx.fillStyle = '#020617';
+                    ctx.font = 'bold 8.5px monospace';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('S', cx, anchorY + 0.5);
+                });
+
+                // Compact live feed pill for most recent Stopping Volume event
+                if (stopEvents.length > 0) {
+                    const lastEv = stopEvents[stopEvents.length - 1];
+                    const pillY = replayState.enabled ? (padT + 30) : (padT + 6);
+                    const isBid = lastEv.side === 'BID_STOP';
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+                    ctx.strokeStyle = isBid ? '#10b981' : '#f59e0b';
+                    ctx.lineWidth = 1;
+                    ctx.fillRect(padL + 8, pillY, 315, 19);
+                    ctx.strokeRect(padL + 8, pillY, 315, 19);
+                    ctx.fillStyle = isBid ? '#6ee7b7' : '#fcd34d';
+                    ctx.font = 'bold 10px monospace';
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'alphabetic';
+                    ctx.fillText(
+                        `STOP VOL (${stopEvents.length}): ${lastEv.time_ist} ${isBid ? 'Bid Absorb' : 'Supply Absorb'} (${lastEv.rvol.toFixed(1)}x)`,
+                        padL + 14,
+                        pillY + 13
+                    );
                 }
                 ctx.restore();
             }
