@@ -44,6 +44,22 @@
         .progress-sweep {
             animation: vaSweep 1.3s ease-in-out infinite;
         }
+        input[type="date"] {
+            color-scheme: dark;
+            cursor: pointer;
+        }
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            filter: invert(84%) sepia(56%) saturate(1352%) hue-rotate(334deg) brightness(102%) contrast(98%);
+            opacity: 1;
+            cursor: pointer;
+            padding: 2px;
+            border-radius: 4px;
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+        input[type="date"]::-webkit-calendar-picker-indicator:hover {
+            background-color: rgba(251, 146, 60, 0.18);
+            transform: scale(1.12);
+        }
     </style>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
@@ -608,8 +624,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.16.0</strong></span>
-            <span>Money Zone: Date-Scoped S3 Export ZIP (5m Presigned URL) &amp; Inst. Footprint</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.16.1</strong></span>
+            <span>UI: High-Contrast Date Picker Calendar Icon &amp; Money Zone S3 Export ZIP</span>
         </footer>
     </div>
 
