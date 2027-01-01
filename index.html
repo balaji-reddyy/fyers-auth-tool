@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.3</strong></span>
-            <span>v2.17.3: Integrated Right-Edge Session VP Overlay, Adaptive Display Bucketing &amp; Stop-Vol Legend</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.4</strong></span>
+            <span>v2.17.4: Safe Right-Margin Buffer Between Candles &amp; Session VP Histogram</span>
         </footer>
     </div>
 
@@ -3836,8 +3836,10 @@
 
             const showSessionVp = isIndChecked('ind_session_vp', false);
             const padL = 72, padR = 98, padT = 24, padB = 38;
-            const plotW = Math.max(160, w - padL - padR), plotH = h - padT - padB;
-            const vpOverlayW = showSessionVp ? Math.max(140, Math.min(240, Math.round(plotW * 0.22))) : 0;
+            const totalPlotW = Math.max(180, w - padL - padR), plotH = h - padT - padB;
+            const vpOverlayW = showSessionVp ? Math.max(135, Math.min(220, Math.round(totalPlotW * 0.20))) : 0;
+            const vpSafeGapW = showSessionVp ? 16 : 0;
+            const plotW = Math.max(140, totalPlotW - vpOverlayW - vpSafeGapW);
 
             const isHistMode = (getActiveChartMode() === 'histogram');
             const scaleSourceBars = replayState.enabled ? allBars : bars;
@@ -3909,7 +3911,7 @@
             ctx.fillStyle = '#94a3b8';
             for (let g = 0; g <= 5; g++) {
                 const gy = padT + (g / 5) * plotH;
-                ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + plotW, gy); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + totalPlotW, gy); ctx.stroke();
                 ctx.fillText((maxP - (g / 5) * span).toFixed(1), 6, gy + 4);
             }
 
@@ -3958,7 +3960,7 @@
                 ctx.setLineDash(dash);
                 ctx.strokeStyle = color;
                 ctx.lineWidth = lineWidth;
-                ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + totalPlotW, y); ctx.stroke();
                 ctx.restore();
                 ctx.save();
                 ctx.fillStyle = color;
@@ -3977,7 +3979,7 @@
                 ctx.font = 'bold 11px monospace';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                for (let sx = padL + 6; sx <= padL + plotW - 6; sx += 14) {
+                for (let sx = padL + 6; sx <= padL + totalPlotW - 6; sx += 14) {
                     ctx.fillText('*', sx, y + 1);
                 }
                 ctx.restore();
@@ -4190,7 +4192,9 @@
                     const top = yOf(Math.max(o, c)), bot = yOf(Math.min(o, c));
                     ctx.fillStyle = bull ? '#10b981' : '#f43f5e';
                     ctx.fillRect(cx - bodyW / 2, top, bodyW, Math.max(1.5, bot - top));
-                    if (i % 8 === 0 || i === bars.length - 1) {
+                    const isLastBar = (i === bars.length - 1);
+                    const farFromLast = (bars.length - 1 - i) >= 4;
+                    if ((i % 8 === 0 && farFromLast) || isLastBar) {
                         ctx.fillStyle = '#64748b';
                         ctx.fillText(b.time_ist, cx - 14, h - 12);
                     }
@@ -4235,10 +4239,10 @@
                 ctx.restore();
             }
 
-            // Integrated Right-Edge Horizontal Session Volume Profile Overlay (TradingView right-to-left anchor, Green=Sell, Red=Buy)
+            // Integrated Right-Edge Horizontal Session Volume Profile Overlay (safe gap after last candle, right-to-left anchor, Green=Sell, Red=Buy)
             if (showSessionVp && vpOverlayW > 0) {
                 const vp = computeCausalSessionVolumeProfile(allBars, causalEndIdx, vpTickCfg.stepSize);
-                const rightAxisX = padL + plotW;
+                const rightAxisX = padL + totalPlotW;
                 const railX = rightAxisX - vpOverlayW;
                 const railInnerW = vpOverlayW - 2;
 
@@ -4697,7 +4701,9 @@
                         vctx.fillRect(cx - barW / 2, baseY - hTot, barW, sellH);
                     }
 
-                    if (i % 8 === 0 || i === bars.length - 1) {
+                    const isLastVBar = (i === bars.length - 1);
+                    const farFromLastV = (bars.length - 1 - i) >= 4;
+                    if ((i % 8 === 0 && farFromLastV) || isLastVBar) {
                         vctx.fillStyle = '#64748b';
                         vctx.font = '10px monospace';
                         vctx.fillText(b.time_ist, cx - 14, vh - 5);
