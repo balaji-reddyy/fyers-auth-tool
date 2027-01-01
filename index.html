@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.6</strong></span>
-            <span>v2.17.6: Replay Transport (|&lt; &lt; &gt; &gt;|) &amp; Optional FYERS-Style Volume Imbalance Badges</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.7</strong></span>
+            <span>v2.17.7: Standalone Vertical Color-Coded Volume Imbalance Tooltip (Independent of Hover Info Box)</span>
         </footer>
     </div>
 
@@ -830,6 +830,7 @@
                     <canvas id="mpVolumeCanvas" width="1160" height="120" class="w-full h-[110px] block cursor-crosshair"></canvas>
                 </div>
                 <div id="chartFloatingTooltip" class="pointer-events-none hidden fixed z-[60] bg-slate-950/95 border border-orange-500/60 rounded-lg px-3 py-2 text-[11px] font-mono text-slate-100 shadow-2xl space-y-0.5"></div>
+                <div id="chartImbTooltip" class="pointer-events-none hidden fixed z-[61] bg-slate-950/95 border border-cyan-500/60 rounded-lg px-3 py-2 text-[11px] font-mono text-slate-100 shadow-2xl space-y-1 min-w-[190px]"></div>
             </div>
             <div id="chartModalMigrations" class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2">
                 POC Migrations: --
@@ -2912,6 +2913,7 @@
                 const hb = hasHist ? (hBarsByEpoch[Number(b.epoch)] || hBarsByTime[String(b.time_ist || '')]) : null;
                 const rows = (hb && Array.isArray(hb.rows)) ? hb.rows : null;
 
+                const entries = []; // { side: 'BUY'|'SELL', price, ratio, aggVol, oppVol }
                 const buyLevels = [];
                 const sellLevels = [];
                 let maxBuyRatio = 0;
@@ -2928,7 +2930,10 @@
                             const ratio = hiBuy / loSell;
                             if (ratio > maxBuyRatio) maxBuyRatio = ratio;
                             const px = Number(hiRow.price_low || hiRow.price_high || 0);
-                            if (px > 0) buyLevels.push(px.toFixed(1));
+                            if (px > 0) {
+                                buyLevels.push(px.toFixed(1));
+                                entries.push({ side: 'BUY', price: px, ratio, aggVol: hiBuy, oppVol: loSell });
+                            }
                         }
                         const hiBuyBase = Number(hiRow.buy_vol || 0);
                         const loSellBase = Number(loRow.sell_vol || 0);
@@ -2936,20 +2941,33 @@
                             const ratio = loSellBase / hiBuyBase;
                             if (ratio > maxSellRatio) maxSellRatio = ratio;
                             const px = Number(loRow.price_low || loRow.price_high || 0);
-                            if (px > 0) sellLevels.push(px.toFixed(1));
+                            if (px > 0) {
+                                sellLevels.push(px.toFixed(1));
+                                entries.push({ side: 'SELL', price: px, ratio, aggVol: loSellBase, oppVol: hiBuyBase });
+                            }
                         }
                     }
                 } else {
                     const bv = Number(b.buy_volume || 0);
                     const sv = Number(b.sell_volume || 0);
+                    const px = Number(b.close || 0);
                     if (sv > 0 && bv >= sv * ratioThreshold) {
                         maxBuyRatio = bv / sv;
-                        buyLevels.push(Number(b.close || 0).toFixed(1));
+                        if (px > 0) {
+                            buyLevels.push(px.toFixed(1));
+                            entries.push({ side: 'BUY', price: px, ratio: maxBuyRatio, aggVol: bv, oppVol: sv });
+                        }
                     } else if (bv > 0 && sv >= bv * ratioThreshold) {
                         maxSellRatio = sv / bv;
-                        sellLevels.push(Number(b.close || 0).toFixed(1));
+                        if (px > 0) {
+                            sellLevels.push(px.toFixed(1));
+                            entries.push({ side: 'SELL', price: px, ratio: maxSellRatio, aggVol: sv, oppVol: bv });
+                        }
                     }
                 }
+
+                // Sort top-to-bottom by price so vertical tooltip mirrors price ladder order
+                entries.sort((a, bEntry) => bEntry.price - aEntry.price);
 
                 const hasBuy = buyLevels.length > 0 || maxBuyRatio >= ratioThreshold;
                 const hasSell = sellLevels.length > 0 || maxSellRatio >= ratioThreshold;
@@ -2961,6 +2979,8 @@
                         maxSellRatio,
                         buyLevels: buyLevels.slice(0, 4),
                         sellLevels: sellLevels.slice(0, 4),
+                        entries: entries.slice(0, 8),
+                        totalCount: entries.length,
                         source: rows ? '3t Ladder' : 'Bar Proxy'
                     });
                 }
@@ -3335,6 +3355,8 @@
         function hideChartTooltip() {
             const tip = document.getElementById('chartFloatingTooltip');
             if (tip) tip.classList.add('hidden');
+            const imbTip = document.getElementById('chartImbTooltip');
+            if (imbTip) imbTip.classList.add('hidden');
             const hudC = document.getElementById('hudCandleInfo');
             const hudX = document.getElementById('hudCrosshairInfo');
             if (hudC) hudC.textContent = 'Hover over chart for OHLC, Candle % Chg, vs T-1 %, and dVA levels.';
@@ -4837,10 +4859,7 @@
                         `<div class="font-bold text-orange-300">${b.time_ist} IST • <span class="text-slate-200">${brkState}</span></div>` +
                         `<div>O: <span class="text-slate-100">${o.toFixed(2)}</span>  H: <span class="text-emerald-300">${hi.toFixed(2)}</span>  L: <span class="text-rose-300">${lo.toFixed(2)}</span>  C: <span class="text-slate-100">${c.toFixed(2)}</span></div>` +
                         `<div>Candle %: <span class="${candlePct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${candlePct >= 0 ? '+' : ''}${candlePct.toFixed(2)}%</span>  |  vs T-1: <span class="${vsPrevPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${vsPrevPct >= 0 ? '+' : ''}${vsPrevPct.toFixed(2)}%</span></div>` +
-                        `<div>dVAH: <span class="text-emerald-400">${vah.toFixed(2)}</span>  dPOC: <span class="text-yellow-300">${poc.toFixed(2)}</span>  dVAL: <span class="text-rose-400">${val.toFixed(2)}</span></div>`;
-                    tip.style.left = Math.min(window.innerWidth - 340, crosshairState.clientX + 16) + 'px';
-                    tip.style.top = Math.max(12, crosshairState.clientY - 76) + 'px';
-                    tip.innerHTML +=
+                        `<div>dVAH: <span class="text-emerald-400">${vah.toFixed(2)}</span>  dPOC: <span class="text-yellow-300">${poc.toFixed(2)}</span>  dVAL: <span class="text-rose-400">${val.toFixed(2)}</span></div>` +
                         `<div>Buy: <span class="text-emerald-400">${Number(b.buy_volume || 0).toLocaleString('en-IN')} (${Number(b.buy_pct || 0).toFixed(1)}%)</span>  |  Sell: <span class="text-rose-400">${Number(b.sell_volume || 0).toLocaleString('en-IN')} (${Number(b.sell_pct || 0).toFixed(1)}%)</span></div>` +
                         (() => {
                             const barsRef = cachedDevVaChartData?.bars || [];
@@ -4848,17 +4867,49 @@
                             const gIdx = viewStart + crosshairState.idx;
                             const cvdPct = pctSeries[gIdx] ?? 0;
                             const sgn = cvdPct >= 0 ? '+' : '';
-                            const imbRow = hoverImb
-                                ? `<div class="text-amber-300">Imbalance (${hoverImb.source}): ` +
-                                  (hoverImb.hasBuy ? `<span class="text-emerald-300">BUY ${hoverImb.maxBuyRatio.toFixed(1)}x [${hoverImb.buyLevels.join(', ')}]</span> ` : '') +
-                                  (hoverImb.hasSell ? `<span class="text-rose-300">SELL ${hoverImb.maxSellRatio.toFixed(1)}x [${hoverImb.sellLevels.join(', ')}]</span>` : '') +
-                                  `</div>`
-                                : '';
-                            return `<div>CVD %: <span class="text-cyan-300">${sgn}${cvdPct.toFixed(2)}%</span></div>${imbRow}`;
+                            return `<div>CVD %: <span class="text-cyan-300">${sgn}${cvdPct.toFixed(2)}%</span></div>`;
                         })();
                     tip.style.left = Math.min(window.innerWidth - 360, crosshairState.clientX + 16) + 'px';
                     tip.style.top = Math.max(12, crosshairState.clientY - 92) + 'px';
                     tip.classList.remove('hidden');
+                }
+
+                // Standalone Vertical Volume Imbalance Tooltip (works independently even when Hover Info Box is OFF)
+                const imbTip = document.getElementById('chartImbTooltip');
+                if (imbTip) {
+                    if (showVolImb && hoverImb && Array.isArray(hoverImb.entries) && hoverImb.entries.length > 0) {
+                        const rowsHtml = hoverImb.entries.map(ent => {
+                            const isBuy = ent.side === 'BUY';
+                            const sideColor = isBuy ? 'text-emerald-400' : 'text-rose-400';
+                            const badgeBg = isBuy ? 'bg-emerald-950/80 border-emerald-700/70' : 'bg-rose-950/80 border-rose-700/70';
+                            const icon = isBuy ? '▲' : '▼';
+                            return `<div class="flex items-center justify-between gap-3 px-1.5 py-0.5 rounded border ${badgeBg}">` +
+                                `<span class="font-bold ${sideColor}">${icon} ${ent.side}</span>` +
+                                `<span class="text-slate-100">₹${Number(ent.price).toFixed(2)}</span>` +
+                                `<span class="${sideColor} font-semibold">${ent.ratio.toFixed(1)}x</span>` +
+                                `<span class="text-slate-400 text-[10px]">(${formatCompactVol(ent.aggVol)}/${formatCompactVol(ent.oppVol)})</span>` +
+                            `</div>`;
+                        }).join('');
+                        const moreCount = Math.max(0, (hoverImb.totalCount || hoverImb.entries.length) - hoverImb.entries.length);
+                        const moreHtml = moreCount > 0 ? `<div class="text-[10px] text-slate-400 text-right">+${moreCount} more level(s)</div>` : '';
+                        const borderCol = (hoverImb.hasBuy && !hoverImb.hasSell)
+                            ? 'border-emerald-500/70'
+                            : ((!hoverImb.hasBuy && hoverImb.hasSell) ? 'border-rose-500/70' : 'border-cyan-500/70');
+                        imbTip.className = `pointer-events-none fixed z-[61] bg-slate-950/95 border ${borderCol} rounded-lg px-2.5 py-2 text-[11px] font-mono text-slate-100 shadow-2xl space-y-1 min-w-[215px]`;
+                        imbTip.innerHTML =
+                            `<div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-1">` +
+                                `<span class="font-bold text-slate-200">${b.time_ist} Vol Imbalance</span>` +
+                                `<span class="text-[10px] text-cyan-300">${hoverImb.source}</span>` +
+                            `</div>` +
+                            `<div class="flex flex-col gap-1">${rowsHtml}</div>` +
+                            moreHtml;
+                        const offsetY = (tip && showHoverTooltip) ? 42 : -24;
+                        imbTip.style.left = Math.min(window.innerWidth - 260, crosshairState.clientX + 16) + 'px';
+                        imbTip.style.top = Math.max(12, Math.min(window.innerHeight - 220, crosshairState.clientY + offsetY)) + 'px';
+                        imbTip.classList.remove('hidden');
+                    } else {
+                        imbTip.classList.add('hidden');
+                    }
                 }
             }
 
