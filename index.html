@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.16.2</strong></span>
-            <span>Money Zone: Snapshot &amp; Full-Bucket S3 Footprint Export Modes (5m Presigned ZIP)</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.0</strong></span>
+            <span>Chart Suite: Causal Replay (Candles + dVA + Session VP) &amp; Cam H5/L5 Default ON</span>
         </footer>
     </div>
 
@@ -653,9 +653,30 @@
                             <option value="6">6</option>
                             <option value="7">7</option>
                         </select>
+                        <label class="flex items-center gap-1 cursor-pointer text-cyan-300 ml-1.5" title="Toggle Right-Side Horizontal Session Volume Profile (Off by default, driven by Ticks selector & NSE tick table)">
+                            <input type="checkbox" id="ind_session_vp" onchange="onSessionVpToggle()" class="accent-cyan-400"> Session VP
+                        </label>
                         <label class="flex items-center gap-1 cursor-pointer text-slate-300 ml-1.5">
                             <input type="checkbox" id="ind_hide_subpanel_hdr" onchange="syncHideSubpanelFromHeader(this.checked)" class="accent-orange-500"> Hide Vol/CVD
                         </label>
+                    </div>
+                    <div class="flex items-center gap-1 bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-mono">
+                        <button type="button" id="btnReplayToggle" onclick="toggleChartReplayMode()" title="Toggle Strictly Causal UI Replay (Candles + dVA + Session VP)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold transition">
+                            Replay
+                        </button>
+                        <div id="replayTransportControls" class="hidden flex items-center gap-1">
+                            <button type="button" onclick="replayResetStart()" title="Reset to 1st Bar (09:15)" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">|&lt;</button>
+                            <button type="button" onclick="replayStepBack()" title="Previous Bar" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">&lt;</button>
+                            <button type="button" id="btnReplayPlayPause" onclick="toggleReplayPlayPause()" title="Auto-Play / Pause" class="px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-semibold">Play</button>
+                            <button type="button" id="btnReplayStepConfirm" onclick="replayStepForwardConfirm()" title="Step Forward 1 Bar (Confirm Next Candle)" class="px-2 py-0.5 rounded bg-orange-600 hover:bg-orange-500 text-white font-semibold">Step +1</button>
+                            <select id="replaySpeedSelect" onchange="onReplaySpeedChange()" title="Replay Speed" class="bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-[10px] text-slate-200 outline-none">
+                                <option value="1200">0.8x</option>
+                                <option value="700" selected>1.5x</option>
+                                <option value="350">3x</option>
+                                <option value="150">6x</option>
+                            </select>
+                            <span id="replayCursorBadge" class="text-[10px] text-cyan-300 px-1">--/--</span>
+                        </div>
                     </div>
                     <button type="button" id="btnChartMeasureToggle" onclick="toggleChartMeasureMode()" title="Measure Price & % (Drag A to B)" aria-label="Measure Price & % (Drag A to B)" class="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 transition">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -733,7 +754,7 @@
                     <input type="checkbox" id="ind_cam_h4l4" checked onchange="renderDevelopingVaChart()" class="accent-pink-600"> Cam H4/L4
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-blue-400">
-                    <input type="checkbox" id="ind_cam_h5l5" onchange="renderDevelopingVaChart()" class="accent-blue-500"> Cam H5/L5
+                    <input type="checkbox" id="ind_cam_h5l5" checked onchange="renderDevelopingVaChart()" class="accent-blue-500"> Cam H5/L5
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-lime-300">
                     <input type="checkbox" id="ind_breakouts" checked onchange="renderDevelopingVaChart()" class="accent-lime-500"> Breakouts (O/C)
@@ -769,6 +790,9 @@
                         <option value="7">7</option>
                     </select>
                 </span>
+                <label class="flex items-center gap-1 cursor-pointer text-cyan-300" title="Right-side Horizontal Session Volume Profile (Off by default)">
+                    <input type="checkbox" id="ind_session_vp_bar" onchange="syncSessionVpFromBar(this.checked)" class="accent-cyan-400"> Session VP
+                </label>
                 <label class="flex items-center gap-1 cursor-pointer text-slate-300">
                     <input type="checkbox" id="ind_hide_subpanel" onchange="toggleChartSubpanelVisibility()" class="accent-orange-500"> Hide Vol/CVD
                 </label>
@@ -2549,6 +2573,377 @@
         let measureState = { enabled: false, dragging: false, hasRange: false, startIdx: -1, startPrice: 0, endIdx: -1, endPrice: 0 };
         let chartViewState = { startIdx: 0, endIdx: -1, yZoom: 1.0, yPanPct: 0.0, panning: false, panStartX: 0, panStartY: 0, panOrigStart: 0, panOrigEnd: -1, panOrigYPan: 0.0 };
         let chartResizeObserverBound = false;
+        let replayState = { enabled: false, playing: false, cursorIdx: -1, speedMs: 700, timerId: null };
+
+        // NSE CM & Stock Futures Official Tick Size Table
+        function getNseBaseTickSize(refPrice) {
+            const p = Number(refPrice) || 0;
+            if (p > 0 && p < 250) return 0.01;
+            if (p <= 1000) return 0.05;
+            if (p <= 5000) return 0.10;
+            if (p <= 10000) return 0.50;
+            if (p <= 20000) return 1.00;
+            if (p > 20000) return 5.00;
+            return 0.05;
+        }
+
+        function getConfiguredVpTickConfig(refPrice) {
+            const mult = getSelectedTickMultiplier();
+            const baseTick = getNseBaseTickSize(refPrice);
+            const stepSize = Number((baseTick * mult).toFixed(4));
+            return { baseTick, mult, stepSize };
+        }
+
+        function formatCompactVol(v) {
+            const n = Math.round(Number(v) || 0);
+            if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
+            if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+            return String(n);
+        }
+
+        function onSessionVpToggle() {
+            const hdrCb = document.getElementById('ind_session_vp');
+            const barCb = document.getElementById('ind_session_vp_bar');
+            const checked = Boolean(hdrCb?.checked);
+            if (barCb) barCb.checked = checked;
+            if (checked && !cachedVolumeHistogramData && !volumeHistogramLoading) {
+                fetchVolumeHistogramChart(true);
+            }
+            renderDevelopingVaChart();
+        }
+
+        function syncSessionVpFromBar(checked) {
+            const hdrCb = document.getElementById('ind_session_vp');
+            if (hdrCb) hdrCb.checked = Boolean(checked);
+            onSessionVpToggle();
+        }
+
+        // Strictly causal Session Volume Profile up to endIdx (inclusive) — zero look-ahead
+        function computeCausalSessionVolumeProfile(allBars, endIdx, stepSize) {
+            const map = new Map();
+            let maxRowVol = 0;
+            let totalVol = 0;
+            let pocPrice = 0;
+            let pocVol = -1;
+
+            const last = Math.min(allBars.length - 1, Math.max(0, endIdx));
+            const hBarsByEpoch = {};
+            const hBarsByTime = {};
+            if (cachedVolumeHistogramData && cachedVolumeHistogramData.status === 'ok') {
+                (cachedVolumeHistogramData.bars || []).forEach(hb => {
+                    hBarsByEpoch[Number(hb.epoch)] = hb;
+                    if (hb.time_ist) hBarsByTime[String(hb.time_ist)] = hb;
+                });
+            }
+
+            for (let i = 0; i <= last; i++) {
+                const b = allBars[i];
+                const hb = hBarsByEpoch[Number(b.epoch)] || hBarsByTime[String(b.time_ist || '')];
+                const histRows = (hb && Array.isArray(hb.rows) && hb.rows.length > 0) ? hb.rows : null;
+                const ladder = Array.isArray(b.footprint_levels) ? b.footprint_levels
+                    : (Array.isArray(b.levels) ? b.levels : null);
+
+                if (histRows) {
+                    for (let j = 0; j < histRows.length; j++) {
+                        const hr = histRows[j];
+                        const pMid = (Number(hr.price_low || 0) + Number(hr.price_high || 0)) * 0.5;
+                        const px = pMid > 0 ? pMid : Number(hr.price || 0);
+                        const bv = Number(hr.buy_vol || 0);
+                        const sv = Number(hr.sell_vol || 0);
+                        if (!Number.isFinite(px) || px <= 0) continue;
+                        const binIdx = Math.round(px / stepSize);
+                        const rowPx = Number((binIdx * stepSize).toFixed(4));
+                        let rec = map.get(binIdx);
+                        if (!rec) {
+                            rec = { binIdx, price: rowPx, buy: 0, sell: 0, total: 0 };
+                            map.set(binIdx, rec);
+                        }
+                        rec.buy += Math.max(0, bv);
+                        rec.sell += Math.max(0, sv);
+                        rec.total = rec.buy + rec.sell;
+                    }
+                } else if (ladder && ladder.length > 0) {
+                    for (let j = 0; j < ladder.length; j++) {
+                        const lv = ladder[j];
+                        const px = Array.isArray(lv) ? Number(lv[0]) : Number(lv.price || lv.p || 0);
+                        const bv = Array.isArray(lv) ? Number(lv[1] || 0) : Number(lv.buy_vol || lv.buy || 0);
+                        const sv = Array.isArray(lv) ? Number(lv[2] || 0) : Number(lv.sell_vol || lv.sell || 0);
+                        if (!Number.isFinite(px) || px <= 0) continue;
+                        const binIdx = Math.round(px / stepSize);
+                        const rowPx = Number((binIdx * stepSize).toFixed(4));
+                        let rec = map.get(binIdx);
+                        if (!rec) {
+                            rec = { binIdx, price: rowPx, buy: 0, sell: 0, total: 0 };
+                            map.set(binIdx, rec);
+                        }
+                        rec.buy += Math.max(0, bv);
+                        rec.sell += Math.max(0, sv);
+                        rec.total = rec.buy + rec.sell;
+                    }
+                } else {
+                    const lo = Number(b.low || 0);
+                    const hi = Number(b.high || 0);
+                    const buyV = Number(b.buy_volume || 0);
+                    const sellV = Number(b.sell_volume || 0);
+                    if (lo <= 0 || hi <= 0 || (buyV + sellV) <= 0) continue;
+                    const bStart = Math.round(lo / stepSize);
+                    const bEnd = Math.max(bStart, Math.round(hi / stepSize));
+                    const count = bEnd - bStart + 1;
+                    const perBuy = buyV / count;
+                    const perSell = sellV / count;
+                    for (let k = bStart; k <= bEnd; k++) {
+                        const rowPx = Number((k * stepSize).toFixed(4));
+                        let rec = map.get(k);
+                        if (!rec) {
+                            rec = { binIdx: k, price: rowPx, buy: 0, sell: 0, total: 0 };
+                            map.set(k, rec);
+                        }
+                        rec.buy += perBuy;
+                        rec.sell += perSell;
+                        rec.total = rec.buy + rec.sell;
+                    }
+                }
+            }
+
+            const rows = Array.from(map.values()).sort((a, b) => b.binIdx - a.binIdx);
+            rows.forEach(r => {
+                totalVol += r.total;
+                if (r.total > maxRowVol) maxRowVol = r.total;
+                if (r.total > pocVol) {
+                    pocVol = r.total;
+                    pocPrice = r.price;
+                }
+                r.buyPct = r.total > 0 ? (r.buy / r.total) * 100.0 : 0.0;
+                r.sellPct = r.total > 0 ? (r.sell / r.total) * 100.0 : 0.0;
+            });
+
+            return { rows, maxRowVol, totalVol, pocPrice };
+        }
+
+        // Compute strictly causal 70% Value Area (dVAH, dPOC, dVAL) from cumulative volume bins up to bar i
+        function calcCausalDvaFromBinMap(map, stepSize, vaPct = 0.70) {
+            let totalVol = 0;
+            const entries = [];
+            map.forEach((rec, binIdx) => {
+                if (rec.total > 0) {
+                    totalVol += rec.total;
+                    entries.push({ binIdx, vol: rec.total });
+                }
+            });
+            if (totalVol <= 0 || entries.length === 0) return null;
+            entries.sort((a, b) => a.binIdx - b.binIdx);
+
+            let pocIdx = 0;
+            for (let i = 1; i < entries.length; i++) {
+                if (entries[i].vol > entries[pocIdx].vol || (entries[i].vol === entries[pocIdx].vol && entries[i].binIdx > entries[pocIdx].binIdx)) {
+                    pocIdx = i;
+                }
+            }
+            let loIdx = pocIdx;
+            let hiIdx = pocIdx;
+            let cumVol = entries[pocIdx].vol;
+            const targetVol = vaPct * totalVol;
+            const n = entries.length;
+
+            while (cumVol < targetVol && (loIdx > 0 || hiIdx < n - 1)) {
+                const sUp = Math.min(2, (n - 1) - hiIdx);
+                const sDn = Math.min(2, loIdx);
+                let vUp = 0;
+                for (let k = 1; k <= sUp; k++) vUp += entries[hiIdx + k].vol;
+                let vDn = 0;
+                for (let k = 1; k <= sDn; k++) vDn += entries[loIdx - k].vol;
+
+                if (sUp === 0) {
+                    cumVol += vDn;
+                    loIdx -= sDn;
+                } else if (sDn === 0) {
+                    cumVol += vUp;
+                    hiIdx += sUp;
+                } else if (vUp >= vDn) {
+                    cumVol += vUp;
+                    hiIdx += sUp;
+                } else {
+                    cumVol += vDn;
+                    loIdx -= sDn;
+                }
+            }
+
+            return {
+                dev_vah: Number((entries[hiIdx].binIdx * stepSize).toFixed(4)),
+                dev_poc: Number((entries[pocIdx].binIdx * stepSize).toFixed(4)),
+                dev_val: Number((entries[loIdx].binIdx * stepSize).toFixed(4))
+            };
+        }
+
+        // Build strictly causal bar series (0..endIdx) where each bar's dVAH/dPOC/dVAL is guaranteed zero look-ahead
+        function buildCausalReplayBars(allBars, endIdx, stepSize) {
+            const last = Math.min(allBars.length - 1, Math.max(0, endIdx));
+            const hBarsByEpoch = {};
+            const hBarsByTime = {};
+            const hasHist = Boolean(cachedVolumeHistogramData && cachedVolumeHistogramData.status === 'ok');
+            if (hasHist) {
+                (cachedVolumeHistogramData.bars || []).forEach(hb => {
+                    hBarsByEpoch[Number(hb.epoch)] = hb;
+                    if (hb.time_ist) hBarsByTime[String(hb.time_ist)] = hb;
+                });
+            }
+
+            const cumMap = new Map();
+            const out = [];
+            for (let i = 0; i <= last; i++) {
+                const orig = allBars[i];
+                const hb = hasHist ? (hBarsByEpoch[Number(orig.epoch)] || hBarsByTime[String(orig.time_ist || '')]) : null;
+                if (hb && Array.isArray(hb.rows) && hb.rows.length > 0) {
+                    for (let j = 0; j < hb.rows.length; j++) {
+                        const hr = hb.rows[j];
+                        const pMid = (Number(hr.price_low || 0) + Number(hr.price_high || 0)) * 0.5;
+                        const px = pMid > 0 ? pMid : Number(hr.price || 0);
+                        const vol = Number(hr.buy_vol || 0) + Number(hr.sell_vol || 0);
+                        if (!Number.isFinite(px) || px <= 0 || vol <= 0) continue;
+                        const binIdx = Math.round(px / stepSize);
+                        let rec = cumMap.get(binIdx);
+                        if (!rec) { rec = { total: 0 }; cumMap.set(binIdx, rec); }
+                        rec.total += vol;
+                    }
+                    const dva = calcCausalDvaFromBinMap(cumMap, stepSize, 0.70);
+                    out.push(dva ? Object.assign({}, orig, dva) : Object.assign({}, orig));
+                } else {
+                    out.push(Object.assign({}, orig));
+                }
+            }
+            return out;
+        }
+
+        function stopReplayTimer() {
+            if (replayState.timerId !== null) {
+                clearInterval(replayState.timerId);
+                replayState.timerId = null;
+            }
+            replayState.playing = false;
+            const playBtn = document.getElementById('btnReplayPlayPause');
+            if (playBtn) playBtn.textContent = 'Play';
+        }
+
+        function updateReplayHud() {
+            const bars = cachedDevVaChartData?.bars || [];
+            const toggleBtn = document.getElementById('btnReplayToggle');
+            const controls = document.getElementById('replayTransportControls');
+            const badge = document.getElementById('replayCursorBadge');
+            const playBtn = document.getElementById('btnReplayPlayPause');
+
+            if (toggleBtn) {
+                if (replayState.enabled) {
+                    toggleBtn.classList.remove('bg-slate-800', 'text-amber-300');
+                    toggleBtn.classList.add('bg-amber-500', 'text-slate-950');
+                    toggleBtn.textContent = 'Replay ON';
+                } else {
+                    toggleBtn.classList.remove('bg-amber-500', 'text-slate-950');
+                    toggleBtn.classList.add('bg-slate-800', 'text-amber-300');
+                    toggleBtn.textContent = 'Replay';
+                }
+            }
+            if (controls) {
+                if (replayState.enabled) controls.classList.remove('hidden');
+                else controls.classList.add('hidden');
+            }
+            if (playBtn) {
+                playBtn.textContent = replayState.playing ? 'Pause' : 'Play';
+            }
+            if (badge) {
+                if (!bars.length) badge.textContent = '--/--';
+                else {
+                    const cur = replayState.enabled ? Math.max(0, Math.min(bars.length - 1, replayState.cursorIdx)) : (bars.length - 1);
+                    badge.textContent = `${cur + 1}/${bars.length} (${bars[cur]?.time_ist || ''})`;
+                }
+            }
+        }
+
+        function toggleChartReplayMode(forceState = null) {
+            const bars = cachedDevVaChartData?.bars || [];
+            stopReplayTimer();
+            replayState.enabled = (forceState !== null) ? Boolean(forceState) : !replayState.enabled;
+            if (replayState.enabled) {
+                replayState.cursorIdx = bars.length > 0 ? 0 : -1;
+            } else {
+                replayState.cursorIdx = bars.length - 1;
+            }
+            resetChartViewport(false);
+            updateReplayHud();
+            renderDevelopingVaChart();
+        }
+
+        function replayResetStart() {
+            const bars = cachedDevVaChartData?.bars || [];
+            if (!bars.length) return;
+            stopReplayTimer();
+            replayState.enabled = true;
+            replayState.cursorIdx = 0;
+            updateReplayHud();
+            renderDevelopingVaChart();
+        }
+
+        function replayStepBack() {
+            const bars = cachedDevVaChartData?.bars || [];
+            if (!bars.length) return;
+            stopReplayTimer();
+            if (!replayState.enabled) replayState.enabled = true;
+            replayState.cursorIdx = Math.max(0, replayState.cursorIdx - 1);
+            updateReplayHud();
+            renderDevelopingVaChart();
+        }
+
+        function replayStepForwardConfirm() {
+            const bars = cachedDevVaChartData?.bars || [];
+            if (!bars.length) return;
+            stopReplayTimer();
+            if (!replayState.enabled) {
+                replayState.enabled = true;
+                replayState.cursorIdx = 0;
+            } else if (replayState.cursorIdx < bars.length - 1) {
+                replayState.cursorIdx += 1;
+            }
+            updateReplayHud();
+            renderDevelopingVaChart();
+        }
+
+        function toggleReplayPlayPause() {
+            const bars = cachedDevVaChartData?.bars || [];
+            if (!bars.length) return;
+            if (!replayState.enabled) {
+                replayState.enabled = true;
+                replayState.cursorIdx = 0;
+            }
+            if (replayState.playing) {
+                stopReplayTimer();
+                updateReplayHud();
+                return;
+            }
+            if (replayState.cursorIdx >= bars.length - 1) {
+                replayState.cursorIdx = 0;
+            }
+            replayState.playing = true;
+            updateReplayHud();
+            replayState.timerId = setInterval(() => {
+                const bList = cachedDevVaChartData?.bars || [];
+                if (!replayState.enabled || replayState.cursorIdx >= bList.length - 1) {
+                    stopReplayTimer();
+                    updateReplayHud();
+                    return;
+                }
+                replayState.cursorIdx += 1;
+                updateReplayHud();
+                renderDevelopingVaChart();
+            }, replayState.speedMs);
+        }
+
+        function onReplaySpeedChange() {
+            const sel = document.getElementById('replaySpeedSelect');
+            replayState.speedMs = Math.max(100, Number(sel?.value || 700));
+            if (replayState.playing) {
+                stopReplayTimer();
+                toggleReplayPlayPause();
+            }
+        }
 
         function resetChartViewport(redraw = true) {
             const total = cachedDevVaChartData?.bars?.length || 0;
@@ -2650,6 +3045,8 @@
             volumeHistogramLoading = false;
             volumeHistogramError = '';
             crosshairState.active = false;
+            stopReplayTimer();
+            replayState.enabled = false;
             resetMeasureState(true);
             hideChartTooltip();
             if (modal) modal.classList.remove('hidden');
@@ -2662,6 +3059,8 @@
         function closeProfileChartModal() {
             const modal = document.getElementById('profileChartModal');
             crosshairState.active = false;
+            stopReplayTimer();
+            replayState.enabled = false;
             resetMeasureState(true);
             hideChartTooltip();
             if (modal) modal.classList.add('hidden');
@@ -2699,7 +3098,12 @@
                 const data = await resp.json();
                 cachedDevVaChartData = data;
                 cachedVolumeHistogramData = null;
+                stopReplayTimer();
+                replayState.enabled = false;
+                replayState.cursorIdx = (data.bars || []).length - 1;
+                updateReplayHud();
                 resetChartViewport(false);
+                if (isIndChecked('ind_session_vp', false)) { fetchVolumeHistogramChart(true); }
 
                 const pva = data.prev_va || {};
                 const cam = pva.camarilla || {};
@@ -3157,11 +3561,13 @@
             const mult = getSelectedTickMultiplier();
             setTickMultiplierUi(mult);
             if (getActiveChartMode() === 'histogram') {
-                await fetchVolumeHistogramChart();
+                await fetchVolumeHistogramChart(false);
+            } else if (isIndChecked('ind_session_vp', false)) {
+                await fetchVolumeHistogramChart(true);
             }
         }
 
-        async function fetchVolumeHistogramChart() {
+        async function fetchVolumeHistogramChart(backgroundOnly = false) {
             if (!activeChartSymbol || !activeChartDate) return;
             const prog = document.getElementById('chartModalProgressBar');
             const status = document.getElementById('chartModalStatus');
@@ -3227,12 +3633,20 @@
                 return;
             }
 
-            const totalBars = allBars.length;
+            const pva = data.prev_va || {};
+            const refPriceForTick = Number(pva.prev_close || allBars[0]?.close || 0);
+            const vpTickCfg = getConfiguredVpTickConfig(refPriceForTick);
+            const causalEndIdx = replayState.enabled
+                ? Math.max(0, Math.min(allBars.length - 1, replayState.cursorIdx))
+                : (allBars.length - 1);
+            const causalAllBars = buildCausalReplayBars(allBars, causalEndIdx, vpTickCfg.stepSize);
+
+            const totalBars = causalAllBars.length;
             let viewStart = Math.max(0, Math.min(totalBars - 1, chartViewState.startIdx || 0));
             let viewEnd = (chartViewState.endIdx >= viewStart && chartViewState.endIdx < totalBars)
                 ? chartViewState.endIdx
                 : (totalBars - 1);
-            const bars = allBars.slice(viewStart, viewEnd + 1);
+            const bars = causalAllBars.slice(viewStart, viewEnd + 1);
 
             const showCandles = isIndChecked('ind_candles');
             const showDevVah = isIndChecked('ind_dev_vah');
@@ -3243,16 +3657,19 @@
             const showPrevVal = isIndChecked('ind_prev_val');
             const showCamH3L3 = isIndChecked('ind_cam_h3l3');
             const showCamH4L4 = isIndChecked('ind_cam_h4l4');
-            const showCamH5L5 = isIndChecked('ind_cam_h5l5', false);
+            const showCamH5L5 = isIndChecked('ind_cam_h5l5', true);
             const showBreakouts = isIndChecked('ind_breakouts');
             const includeCamScale = isIndChecked('ind_autoscale_cam', false);
 
-            const padL = 72, padR = 96, padT = 24, padB = 38;
-            const plotW = w - padL - padR, plotH = h - padT - padB;
+            const showSessionVp = isIndChecked('ind_session_vp', false);
+            const vpRailW = showSessionVp ? 215 : 0;
+            const padL = 72, padR = 96 + vpRailW, padT = 24, padB = 38;
+            const plotW = Math.max(120, w - padL - padR), plotH = h - padT - padB;
 
             const isHistMode = (getActiveChartMode() === 'histogram');
+            const scaleSourceBars = replayState.enabled ? allBars : bars;
             const prices = [];
-            bars.forEach(b => { prices.push(Number(b.high), Number(b.low)); });
+            scaleSourceBars.forEach(b => { prices.push(Number(b.high), Number(b.low)); });
             if (isHistMode && cachedVolumeHistogramData && cachedVolumeHistogramData.status === 'ok') {
                 const visEpochs = new Set(bars.map(b => Number(b.epoch)));
                 const visTimes = new Set(bars.map(b => String(b.time_ist || '')));
@@ -3271,7 +3688,6 @@
                 if (showDevPoc) bars.forEach(b => prices.push(Number(b.dev_poc)));
             }
 
-            const pva = data.prev_va || {};
             const cam = pva.camarilla || {};
             if (showPrevVah && Number(pva.vah)) prices.push(Number(pva.vah));
             if (showPrevPoc && Number(pva.poc)) prices.push(Number(pva.poc));
@@ -3287,8 +3703,8 @@
             }
 
             const finitePrices = prices.filter(v => Number.isFinite(v) && v > 0);
-            const candleHighs = bars.map(b => Number(b.high)).filter(v => Number.isFinite(v) && v > 0);
-            const candleLows = bars.map(b => Number(b.low)).filter(v => Number.isFinite(v) && v > 0);
+            const candleHighs = scaleSourceBars.map(b => Number(b.high)).filter(v => Number.isFinite(v) && v > 0);
+            const candleLows = scaleSourceBars.map(b => Number(b.low)).filter(v => Number.isFinite(v) && v > 0);
             const medRef = candleHighs.length ? candleHighs[Math.floor(candleHighs.length / 2)] : 0;
             // Guard Y-scale against corrupt/outlier levels (e.g. >3.5x or <0.25x median candle price)
             const sanePrices = medRef > 0
@@ -3307,7 +3723,8 @@
             const span = Math.max(0.01, maxP - minP);
             const yOf = p => padT + ((maxP - Number(p)) / span) * plotH;
             const priceOf = y => maxP - ((Number(y) - padT) / Math.max(1, plotH)) * span;
-            const stepX = plotW / Math.max(1, bars.length);
+            const slotCount = replayState.enabled ? Math.max(1, allBars.length) : Math.max(1, bars.length);
+            const stepX = plotW / slotCount;
             const xOf = i => padL + (i + 0.5) * stepX;
 
             chartLayoutMeta = { padL, padR, padT, padB, plotW, plotH, stepX, bars, allBars, viewStart, viewEnd, yOf, priceOf, xOf };
@@ -3319,7 +3736,7 @@
             ctx.fillStyle = '#94a3b8';
             for (let g = 0; g <= 5; g++) {
                 const gy = padT + (g / 5) * plotH;
-                ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + plotW, gy); ctx.stroke();
                 ctx.fillText((maxP - (g / 5) * span).toFixed(1), 6, gy + 4);
             }
 
@@ -3368,7 +3785,7 @@
                 ctx.setLineDash(dash);
                 ctx.strokeStyle = color;
                 ctx.lineWidth = lineWidth;
-                ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
                 ctx.restore();
                 ctx.save();
                 ctx.fillStyle = color;
@@ -3387,7 +3804,7 @@
                 ctx.font = 'bold 11px monospace';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                for (let sx = padL + 6; sx <= w - padR - 6; sx += 14) {
+                for (let sx = padL + 6; sx <= padL + plotW - 6; sx += 14) {
                     ctx.fillText('*', sx, y + 1);
                 }
                 ctx.restore();
@@ -3645,6 +4062,102 @@
                 ctx.restore();
             }
 
+            // Optional Right-Side Horizontal Session Volume Profile (Buy vs Sell % + Raw Volume, strictly causal up to causalEndIdx)
+            if (showSessionVp) {
+                const vp = computeCausalSessionVolumeProfile(allBars, causalEndIdx, vpTickCfg.stepSize);
+                const railX = padL + plotW + 6;
+                const railInnerW = vpRailW - 12;
+
+                ctx.save();
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+                ctx.fillRect(railX, padT, railInnerW, plotH);
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(railX, padT, railInnerW, plotH);
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.font = 'bold 9.5px monospace';
+                ctx.textAlign = 'left';
+                ctx.fillText(`VP ${vpTickCfg.mult}t (₹${vpTickCfg.stepSize}) • ${formatCompactVol(vp.totalVol)}`, railX + 4, padT + 11);
+
+                const pxPerStep = Math.max(2, (vpTickCfg.stepSize / span) * plotH);
+                const rowH = Math.max(2.5, Math.min(15, pxPerStep * 0.86));
+                const maxBarW = railInnerW - 8;
+
+                vp.rows.forEach(r => {
+                    const ry = yOf(r.price);
+                    if (ry < padT + 14 || ry > padT + plotH - 4) return;
+                    const totalW = vp.maxRowVol > 0 ? (r.total / vp.maxRowVol) * maxBarW : 0;
+                    const buyW = r.total > 0 ? (r.buy / r.total) * totalW : 0;
+                    const sellW = Math.max(0, totalW - buyW);
+                    const barTop = ry - rowH / 2;
+
+                    if (buyW > 0) {
+                        ctx.fillStyle = 'rgba(16, 185, 129, 0.75)';
+                        ctx.fillRect(railX + 3, barTop, buyW, rowH);
+                    }
+                    if (sellW > 0) {
+                        ctx.fillStyle = 'rgba(244, 63, 94, 0.78)';
+                        ctx.fillRect(railX + 3 + buyW, barTop, sellW, rowH);
+                    }
+                    if (Math.abs(r.price - vp.pocPrice) < vpTickCfg.stepSize * 0.25) {
+                        ctx.strokeStyle = '#facc15';
+                        ctx.lineWidth = 1.2;
+                        ctx.strokeRect(railX + 2.5, barTop - 0.5, Math.max(4, totalW + 1), rowH + 1);
+                    }
+
+                    if (rowH >= 9.5 && totalW > 18) {
+                        ctx.fillStyle = '#f8fafc';
+                        ctx.font = '9px monospace';
+                        ctx.textAlign = 'left';
+                        ctx.fillText(
+                            `${formatCompactVol(r.total)} (${Math.round(r.buyPct)}B/${Math.round(r.sellPct)}S)`,
+                            railX + 5,
+                            ry + 3
+                        );
+                    }
+                });
+
+                // Hovered price row detail box at bottom of VP rail
+                if (crosshairState.active) {
+                    const hoverP = priceOf(crosshairState.y);
+                    let nearest = null;
+                    let bestDist = Infinity;
+                    vp.rows.forEach(r => {
+                        const d = Math.abs(r.price - hoverP);
+                        if (d < bestDist) { bestDist = d; nearest = r; }
+                    });
+                    if (nearest && bestDist <= vpTickCfg.stepSize * 2.5) {
+                        ctx.fillStyle = 'rgba(2, 6, 23, 0.94)';
+                        ctx.fillRect(railX + 2, padT + plotH - 28, railInnerW - 4, 26);
+                        ctx.strokeStyle = '#fb923c';
+                        ctx.strokeRect(railX + 2, padT + plotH - 28, railInnerW - 4, 26);
+                        ctx.fillStyle = '#fdba74';
+                        ctx.font = '9.5px monospace';
+                        ctx.fillText(`${nearest.price.toFixed(2)}: ${formatCompactVol(nearest.total)}`, railX + 5, padT + plotH - 17);
+                        ctx.fillStyle = '#e2e8f0';
+                        ctx.fillText(`B ${nearest.buyPct.toFixed(0)}% (${formatCompactVol(nearest.buy)}) | S ${nearest.sellPct.toFixed(0)}%`, railX + 5, padT + plotH - 6);
+                    }
+                }
+                ctx.restore();
+            }
+
+            // Strictly Causal Replay Banner when Replay mode is active
+            if (replayState.enabled) {
+                const curB = bars[bars.length - 1];
+                ctx.save();
+                ctx.fillStyle = 'rgba(245, 158, 11, 0.18)';
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 1;
+                ctx.fillRect(padL + 8, padT + 6, 295, 20);
+                ctx.strokeRect(padL + 8, padT + 6, 295, 20);
+                ctx.fillStyle = '#fde68a';
+                ctx.font = 'bold 10.5px monospace';
+                ctx.textAlign = 'left';
+                ctx.fillText(`REPLAY ${causalEndIdx + 1}/${allBars.length} • ${curB.time_ist} IST (No Look-Ahead)`, padL + 14, padT + 19);
+                ctx.restore();
+            }
+
             // TradingView-style Price Measure Overlay (Point A -> Point B)
             if (measureState.hasRange && measureState.startIdx >= 0 && measureState.endIdx >= 0 && measureState.startPrice > 0) {
                 const gA = Math.min(allBars.length - 1, Math.max(0, measureState.startIdx));
@@ -3847,7 +4360,7 @@
                 const maxVol = Math.max(1, ...barTotals);
                 const barW = Math.max(4, Math.min(18, stepX * 0.72));
 
-                const fullTattvaSeries = computeTattvaBspSeries(allBars);
+                const fullTattvaSeries = computeTattvaBspSeries(causalAllBars);
                 const tattvaSeries = fullTattvaSeries.slice(viewStart, viewEnd + 1);
                 if (showTattva) {
                     bars.forEach((b, i) => {
@@ -3864,7 +4377,7 @@
 
                 vctx.strokeStyle = '#1e293b';
                 vctx.lineWidth = 1;
-                vctx.beginPath(); vctx.moveTo(padL, vh - vPadB); vctx.lineTo(vw - padR, vh - vPadB); vctx.stroke();
+                vctx.beginPath(); vctx.moveTo(padL, vh - vPadB); vctx.lineTo(padL + plotW, vh - vPadB); vctx.stroke();
 
                 bars.forEach((b, i) => {
                     const cx = xOf(i);
@@ -3892,7 +4405,7 @@
                     }
                 });
 
-                const fullCvdPctVals = computeCvdPctSeries(allBars);
+                const fullCvdPctVals = computeCvdPctSeries(causalAllBars);
                 const cvdPctVals = fullCvdPctVals.slice(viewStart, viewEnd + 1);
                 if (showCvd) {
                     const minCvd = Math.min(0, ...cvdPctVals), maxCvd = Math.max(0, ...cvdPctVals);
@@ -3907,13 +4420,13 @@
                     vctx.lineWidth = 1.1;
                     vctx.beginPath();
                     vctx.moveTo(padL, yZero);
-                    vctx.lineTo(vw - padR, yZero);
+                    vctx.lineTo(padL + plotW, yZero);
                     vctx.stroke();
                     vctx.setLineDash([]);
                     vctx.fillStyle = '#94a3b8';
                     vctx.font = '10px monospace';
                     vctx.textAlign = 'left';
-                    vctx.fillText('0.0%', vw - padR + 5, yZero + 3);
+                    vctx.fillText('0.0%', padL + plotW + 5, yZero + 3);
                     vctx.restore();
 
                     vctx.save();
@@ -3934,7 +4447,7 @@
                     vctx.font = '10px monospace';
                     vctx.textAlign = 'left';
                     const lblY = Math.abs(yCvd(lastPct) - yZero) < 11 ? (lastPct >= 0 ? yZero - 11 : yZero + 13) : (yCvd(lastPct) + 3);
-                    vctx.fillText(`CVD ${lastSign}${lastPct.toFixed(2)}%`, vw - padR + 5, lblY);
+                    vctx.fillText(`CVD ${lastSign}${lastPct.toFixed(2)}%`, padL + plotW + 5, lblY);
                 }
 
                 const activeIdx = (crosshairState.active && crosshairState.idx >= 0 && crosshairState.idx < bars.length)
