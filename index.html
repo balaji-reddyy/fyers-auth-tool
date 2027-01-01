@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.4</strong></span>
-            <span>v2.17.4: Safe Right-Margin Buffer Between Candles &amp; Session VP Histogram</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.5</strong></span>
+            <span>v2.17.5: Repainting HVN/LVN Backing Labels &amp; Icons Behind Session VP</span>
         </footer>
     </div>
 
@@ -4306,6 +4306,56 @@
                 const maxBarW = railInnerW - 8;
                 const rightEdge = rightAxisX - 2;
 
+                // Pass 1 (Back layer): Repainting HVN / LVN backing bands, icons & text behind VP bars so low-volume LVNs remain legible
+                const nodeBadges = [];
+                let lastNodeLabelY = -999;
+                displayRows.forEach(r => {
+                    const ry = yOf(r.price);
+                    if (ry < padT + 16 || ry > padT + plotH - 4) return;
+                    const barTop = ry - rowH / 2;
+
+                    if (r.nodeType === 'HVN') {
+                        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+                        ctx.fillRect(railX + 1, barTop, railInnerW - 2, Math.max(2.5, rowH));
+                        if (replayState.enabled) {
+                            ctx.fillStyle = 'rgba(56, 189, 248, 0.04)';
+                            ctx.fillRect(padL, barTop, plotW, Math.max(2.5, rowH));
+                        }
+                        if (Math.abs(ry - lastNodeLabelY) >= 11) {
+                            nodeBadges.push({ ry, type: 'HVN' });
+                            lastNodeLabelY = ry;
+                        }
+                    } else if (r.nodeType === 'LVN') {
+                        ctx.fillStyle = 'rgba(192, 132, 252, 0.13)';
+                        ctx.fillRect(railX + 1, barTop, railInnerW - 2, Math.max(2.5, rowH));
+                        if (replayState.enabled) {
+                            ctx.fillStyle = 'rgba(192, 132, 252, 0.035)';
+                            ctx.fillRect(padL, barTop, plotW, Math.max(2.5, rowH));
+                        }
+                        if (Math.abs(ry - lastNodeLabelY) >= 11) {
+                            nodeBadges.push({ ry, type: 'LVN' });
+                            lastNodeLabelY = ry;
+                        }
+                    }
+                });
+
+                // Render backing HVN/LVN icons & text along the left edge of the VP zone (behind the bars)
+                ctx.font = 'bold 8.5px monospace';
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                nodeBadges.forEach(nb => {
+                    const isHvn = nb.type === 'HVN';
+                    const bx = railX + 4;
+                    ctx.fillStyle = isHvn ? 'rgba(14, 116, 144, 0.55)' : 'rgba(107, 33, 168, 0.55)';
+                    ctx.fillRect(bx, nb.ry - 4.5, 9, 9);
+                    ctx.fillStyle = isHvn ? '#e0f2fe' : '#f3e8ff';
+                    ctx.fillText(isHvn ? '▲' : '▽', bx + 0.5, nb.ry + 0.5);
+                    ctx.fillStyle = isHvn ? 'rgba(125, 211, 252, 0.72)' : 'rgba(216, 180, 254, 0.72)';
+                    ctx.fillText(nb.type, bx + 11, nb.ry + 0.5);
+                });
+                ctx.textBaseline = 'alphabetic';
+
+                // Pass 2 (Front layer): Right-to-left VP bars (Green = Sell, Red = Buy) + POC highlight
                 displayRows.forEach(r => {
                     const ry = yOf(r.price);
                     if (ry < padT + 16 || ry > padT + plotH - 4) return;
@@ -4314,7 +4364,6 @@
                     const buyW = Math.max(0, totalW - sellW);
                     const barTop = ry - rowH / 2;
 
-                    // Point strictly from right spine towards left: Green = Sell Volume, Red = Buy Volume (pure colors, no cyan/purple tints)
                     if (sellW > 0) {
                         ctx.fillStyle = '#10b981';
                         ctx.fillRect(rightEdge - sellW, barTop, sellW, rowH);
@@ -4324,7 +4373,6 @@
                         ctx.fillRect(rightEdge - sellW - buyW, barTop, buyW, rowH);
                     }
 
-                    // Crisp yellow POC bar highlight & line across VP width
                     if (Math.abs(r.price - displayPocPrice) < displayStep * 0.55) {
                         ctx.strokeStyle = '#facc15';
                         ctx.lineWidth = 1.4;
