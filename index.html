@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.2</strong></span>
-            <span>v2.17.2: Auto-Render Partial Dates + Warning Banner, Replay HVN/LVN Bands, Optional Stopping Vol &amp; Bucket Icons</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.3</strong></span>
+            <span>v2.17.3: Integrated Right-Edge Session VP Overlay, Adaptive Display Bucketing &amp; Stop-Vol Legend</span>
         </footer>
     </div>
 
@@ -3835,9 +3835,9 @@
             const includeCamScale = isIndChecked('ind_autoscale_cam', false);
 
             const showSessionVp = isIndChecked('ind_session_vp', false);
-            const vpRailW = showSessionVp ? 215 : 0;
-            const padL = 72, padR = 96 + vpRailW, padT = 24, padB = 38;
-            const plotW = Math.max(120, w - padL - padR), plotH = h - padT - padB;
+            const padL = 72, padR = 98, padT = 24, padB = 38;
+            const plotW = Math.max(160, w - padL - padR), plotH = h - padT - padB;
+            const vpOverlayW = showSessionVp ? Math.max(140, Math.min(240, Math.round(plotW * 0.22))) : 0;
 
             const isHistMode = (getActiveChartMode() === 'histogram');
             const scaleSourceBars = replayState.enabled ? allBars : bars;
@@ -4235,106 +4235,142 @@
                 ctx.restore();
             }
 
-            // Optional Right-Side Horizontal Session Volume Profile (Buy vs Sell % + Raw Volume, strictly causal up to causalEndIdx)
-            if (showSessionVp) {
+            // Integrated Right-Edge Horizontal Session Volume Profile Overlay (TradingView right-to-left anchor, Green=Sell, Red=Buy)
+            if (showSessionVp && vpOverlayW > 0) {
                 const vp = computeCausalSessionVolumeProfile(allBars, causalEndIdx, vpTickCfg.stepSize);
-                const railX = padL + plotW + 6;
-                const railInnerW = vpRailW - 12;
+                const rightAxisX = padL + plotW;
+                const railX = rightAxisX - vpOverlayW;
+                const railInnerW = vpOverlayW - 2;
+
+                // Adaptive display grouping when raw tick rows are too dense (< 5px tall) so HVN/LVN structure is readable
+                const rawPxPerStep = Math.max(0.5, (vpTickCfg.stepSize / span) * plotH);
+                const groupFactor = rawPxPerStep < 5.0 ? Math.min(12, Math.max(2, Math.ceil(5.5 / rawPxPerStep))) : 1;
+                const displayStep = Number((vpTickCfg.stepSize * groupFactor).toFixed(4));
+
+                let displayRows = vp.rows;
+                let displayMaxVol = vp.maxRowVol;
+                let displayPocPrice = vp.pocPrice;
+
+                if (groupFactor > 1 && vp.rows.length > 0) {
+                    const gMap = new Map();
+                    vp.rows.forEach(r => {
+                        const gIdx = Math.floor(r.binIdx / groupFactor);
+                        const gPrice = Number(((gIdx + 0.5) * displayStep).toFixed(4));
+                        let rec = gMap.get(gIdx);
+                        if (!rec) {
+                            rec = { gIdx, price: gPrice, buy: 0, sell: 0, total: 0 };
+                            gMap.set(gIdx, rec);
+                        }
+                        rec.buy += r.buy;
+                        rec.sell += r.sell;
+                        rec.total += r.total;
+                    });
+                    displayRows = Array.from(gMap.values()).sort((a, b) => b.gIdx - a.gIdx);
+                    const gVols = displayRows.map(r => r.total).filter(v => v > 0).sort((a, b) => a - b);
+                    const gMed = gVols.length > 0 ? gVols[Math.floor(gVols.length / 2)] : 0;
+                    const gHvn = gMed > 0 ? gMed * 1.45 : Infinity;
+                    const gLvn = gMed > 0 ? gMed * 0.55 : 0;
+                    displayMaxVol = 0;
+                    let gPocVol = -1;
+                    displayRows.forEach(r => {
+                        if (r.total > displayMaxVol) displayMaxVol = r.total;
+                        if (r.total > gPocVol) { gPocVol = r.total; displayPocPrice = r.price; }
+                        r.buyPct = r.total > 0 ? (r.buy / r.total) * 100.0 : 0.0;
+                        r.sellPct = r.total > 0 ? (r.sell / r.total) * 100.0 : 0.0;
+                        r.nodeType = (r.total >= gHvn && r.total > 0) ? 'HVN' : ((r.total > 0 && r.total <= gLvn) ? 'LVN' : 'NORMAL');
+                    });
+                }
 
                 ctx.save();
-                ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-                ctx.fillRect(railX, padT, railInnerW, plotH);
-                ctx.strokeStyle = '#334155';
-                ctx.lineWidth = 1;
-                ctx.strokeRect(railX, padT, railInnerW, plotH);
+                // Clean vertical right-axis spine (TradingView VPVR anchor spine)
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(rightAxisX - 1, padT);
+                ctx.lineTo(rightAxisX - 1, padT + plotH);
+                ctx.stroke();
 
-                ctx.fillStyle = '#38bdf8';
+                // Header badge at top-right of VP overlay
+                ctx.fillStyle = '#e2e8f0';
                 ctx.font = 'bold 9.5px monospace';
-                ctx.textAlign = 'left';
-                ctx.fillText(`VP ${vpTickCfg.mult}t (₹${vpTickCfg.stepSize}) • ${formatCompactVol(vp.totalVol)}`, railX + 4, padT + 11);
+                ctx.textAlign = 'right';
+                const grpNote = groupFactor > 1 ? ` • ${groupFactor}x` : '';
+                ctx.fillText(`VP ${vpTickCfg.mult}t (₹${vpTickCfg.stepSize}${grpNote}) • ${formatCompactVol(vp.totalVol)}`, rightAxisX - 6, padT + 12);
 
-                const pxPerStep = Math.max(2, (vpTickCfg.stepSize / span) * plotH);
-                const rowH = Math.max(2.5, Math.min(15, pxPerStep * 0.86));
+                const pxPerDisplayStep = Math.max(2.5, (displayStep / span) * plotH);
+                const rowH = Math.max(2.5, Math.min(18, pxPerDisplayStep * 0.84));
                 const maxBarW = railInnerW - 8;
+                const rightEdge = rightAxisX - 2;
 
-                vp.rows.forEach(r => {
+                displayRows.forEach(r => {
                     const ry = yOf(r.price);
-                    if (ry < padT + 14 || ry > padT + plotH - 4) return;
-                    const totalW = vp.maxRowVol > 0 ? (r.total / vp.maxRowVol) * maxBarW : 0;
-                    const buyW = r.total > 0 ? (r.buy / r.total) * totalW : 0;
-                    const sellW = Math.max(0, totalW - buyW);
+                    if (ry < padT + 16 || ry > padT + plotH - 4) return;
+                    const totalW = displayMaxVol > 0 ? (r.total / displayMaxVol) * maxBarW : 0;
+                    const sellW = r.total > 0 ? (r.sell / r.total) * totalW : 0;
+                    const buyW = Math.max(0, totalW - sellW);
                     const barTop = ry - rowH / 2;
 
-                    // Subtle HVN / LVN full-rail row tint + optional chart projection during Replay
-                    if (r.nodeType === 'HVN') {
-                        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-                        ctx.fillRect(railX + 1, barTop - 0.5, railInnerW - 2, rowH + 1);
-                        if (replayState.enabled) {
-                            ctx.fillStyle = 'rgba(56, 189, 248, 0.05)';
-                            ctx.fillRect(padL, barTop, plotW, rowH);
-                        }
-                    } else if (r.nodeType === 'LVN') {
-                        ctx.fillStyle = 'rgba(168, 85, 247, 0.12)';
-                        ctx.fillRect(railX + 1, barTop - 0.5, railInnerW - 2, rowH + 1);
-                        if (replayState.enabled) {
-                            ctx.fillStyle = 'rgba(168, 85, 247, 0.045)';
-                            ctx.fillRect(padL, barTop, plotW, rowH);
-                        }
-                    }
-
-                    if (buyW > 0) {
-                        ctx.fillStyle = 'rgba(16, 185, 129, 0.78)';
-                        ctx.fillRect(railX + 3, barTop, buyW, rowH);
-                    }
+                    // Point strictly from right spine towards left: Green = Sell Volume, Red = Buy Volume (pure colors, no cyan/purple tints)
                     if (sellW > 0) {
-                        ctx.fillStyle = 'rgba(244, 63, 94, 0.80)';
-                        ctx.fillRect(railX + 3 + buyW, barTop, sellW, rowH);
+                        ctx.fillStyle = '#10b981';
+                        ctx.fillRect(rightEdge - sellW, barTop, sellW, rowH);
                     }
-                    if (Math.abs(r.price - vp.pocPrice) < vpTickCfg.stepSize * 0.25) {
-                        ctx.strokeStyle = '#facc15';
-                        ctx.lineWidth = 1.3;
-                        ctx.strokeRect(railX + 2.5, barTop - 0.5, Math.max(4, totalW + 1), rowH + 1);
-                    } else if (r.nodeType === 'HVN') {
-                        ctx.fillStyle = '#38bdf8';
-                        ctx.fillRect(railX + railInnerW - 3.5, barTop, 2.5, rowH);
-                    } else if (r.nodeType === 'LVN') {
-                        ctx.fillStyle = '#c084fc';
-                        ctx.fillRect(railX + railInnerW - 3.5, barTop, 2.5, rowH);
+                    if (buyW > 0) {
+                        ctx.fillStyle = '#ef4444';
+                        ctx.fillRect(rightEdge - sellW - buyW, barTop, buyW, rowH);
                     }
 
-                    if (rowH >= 9.5 && totalW > 18) {
-                        const nodeTag = r.nodeType === 'HVN' ? ' [HVN]' : (r.nodeType === 'LVN' ? ' [LVN]' : '');
+                    // Crisp yellow POC bar highlight & line across VP width
+                    if (Math.abs(r.price - displayPocPrice) < displayStep * 0.55) {
+                        ctx.strokeStyle = '#facc15';
+                        ctx.lineWidth = 1.4;
+                        ctx.strokeRect(rightEdge - Math.max(4, totalW), barTop - 0.5, Math.max(4, totalW), rowH + 1);
+                        ctx.beginPath();
+                        ctx.moveTo(railX + 2, ry);
+                        ctx.lineTo(rightEdge, ry);
+                        ctx.stroke();
+                    }
+
+                    if (rowH >= 10.5 && totalW > 28) {
+                        const nodeTag = r.nodeType === 'HVN' ? ' HVN' : (r.nodeType === 'LVN' ? ' LVN' : '');
                         ctx.fillStyle = '#f8fafc';
                         ctx.font = '9px monospace';
-                        ctx.textAlign = 'left';
+                        ctx.textAlign = 'right';
                         ctx.fillText(
-                            `${formatCompactVol(r.total)} (${Math.round(r.buyPct)}B/${Math.round(r.sellPct)}S)${nodeTag}`,
-                            railX + 5,
+                            `${formatCompactVol(r.total)} (${Math.round(r.sellPct)}S/${Math.round(r.buyPct)}B)${nodeTag}`,
+                            rightEdge - 4,
                             ry + 3
                         );
                     }
                 });
 
-                // Hovered price row detail box at bottom of VP rail
+                // Synced crosshair price-level callout inside VP overlay
                 if (crosshairState.active) {
                     const hoverP = priceOf(crosshairState.y);
                     let nearest = null;
                     let bestDist = Infinity;
-                    vp.rows.forEach(r => {
+                    displayRows.forEach(r => {
                         const d = Math.abs(r.price - hoverP);
                         if (d < bestDist) { bestDist = d; nearest = r; }
                     });
-                    if (nearest && bestDist <= vpTickCfg.stepSize * 2.5) {
+                    if (nearest && bestDist <= displayStep * 1.6) {
+                        const boxW = Math.min(railInnerW - 4, 210);
+                        const boxX = rightEdge - boxW;
+                        const boxY = padT + plotH - 30;
                         ctx.fillStyle = 'rgba(2, 6, 23, 0.94)';
-                        ctx.fillRect(railX + 2, padT + plotH - 28, railInnerW - 4, 26);
-                        ctx.strokeStyle = '#fb923c';
-                        ctx.strokeRect(railX + 2, padT + plotH - 28, railInnerW - 4, 26);
-                        ctx.fillStyle = '#fdba74';
-                        ctx.font = '9.5px monospace';
+                        ctx.fillRect(boxX, boxY, boxW, 27);
+                        ctx.strokeStyle = '#94a3b8';
+                        ctx.strokeRect(boxX, boxY, boxW, 27);
+                        ctx.fillStyle = '#f8fafc';
+                        ctx.font = 'bold 9.5px monospace';
+                        ctx.textAlign = 'left';
                         const nLbl = nearest.nodeType && nearest.nodeType !== 'NORMAL' ? ` [${nearest.nodeType}]` : '';
-                        ctx.fillText(`${nearest.price.toFixed(2)}: ${formatCompactVol(nearest.total)}${nLbl}`, railX + 5, padT + plotH - 17);
-                        ctx.fillStyle = '#e2e8f0';
-                        ctx.fillText(`B ${nearest.buyPct.toFixed(0)}% (${formatCompactVol(nearest.buy)}) | S ${nearest.sellPct.toFixed(0)}%`, railX + 5, padT + plotH - 6);
+                        ctx.fillText(`₹${nearest.price.toFixed(2)}: ${formatCompactVol(nearest.total)}${nLbl}`, boxX + 5, boxY + 11);
+                        ctx.fillStyle = '#34d399';
+                        ctx.font = '9px monospace';
+                        ctx.fillText(`S ${nearest.sellPct.toFixed(0)}% (${formatCompactVol(nearest.sell)})`, boxX + 5, boxY + 22);
+                        ctx.fillStyle = '#f87171';
+                        ctx.fillText(`| B ${nearest.buyPct.toFixed(0)}% (${formatCompactVol(nearest.buy)})`, boxX + 98, boxY + 22);
                     }
                 }
                 ctx.restore();
@@ -4394,10 +4430,13 @@
                     ctx.textAlign = 'left';
                     ctx.textBaseline = 'alphabetic';
                     ctx.fillText(
-                        `STOP VOL (${stopEvents.length}): ${lastEv.time_ist} ${isBid ? 'Bid Absorb' : 'Supply Absorb'} (${lastEv.rvol.toFixed(1)}x)`,
+                        `STOP VOL (${stopEvents.length}): ${lastEv.time_ist} ${isBid ? 'Bid Absorption (Support)' : 'Supply Absorption (Resist)'} (${lastEv.rvol.toFixed(1)}x)`,
                         padL + 14,
                         pillY + 13
                     );
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.font = '9px monospace';
+                    ctx.fillText('Green S = Bid Absorption (Support) | Yellow S = Supply Absorption (Resistance)', padL + 8, pillY + 30);
                 }
                 ctx.restore();
             }
