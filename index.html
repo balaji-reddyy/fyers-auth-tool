@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.10</strong></span>
-            <span>v2.17.10: Meaningful S3 Volume Imbalance Gate (Min Vol Floor, Cluster Dedup & Max Badges/Bar)</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.11</strong></span>
+            <span>v2.17.11: Fix Session VP Buy/Sell Color Mapping (Green = Buy, Red = Sell)</span>
         </footer>
     </div>
 
@@ -4565,7 +4565,7 @@
                 });
                 ctx.textBaseline = 'alphabetic';
 
-                // Pass 2 (Front layer): Right-to-left VP bars (Green = Sell, Red = Buy) + POC highlight
+                // Pass 2 (Front layer): Right-to-left VP bars (Green = Buy, Red = Sell) + POC highlight
                 displayRows.forEach(r => {
                     const ry = yOf(r.price);
                     if (ry < padT + 16 || ry > padT + plotH - 4) return;
@@ -4574,13 +4574,13 @@
                     const buyW = Math.max(0, totalW - sellW);
                     const barTop = ry - rowH / 2;
 
-                    if (sellW > 0) {
-                        ctx.fillStyle = '#10b981';
-                        ctx.fillRect(rightEdge - sellW, barTop, sellW, rowH);
-                    }
                     if (buyW > 0) {
+                        ctx.fillStyle = '#10b981';
+                        ctx.fillRect(rightEdge - buyW, barTop, buyW, rowH);
+                    }
+                    if (sellW > 0) {
                         ctx.fillStyle = '#ef4444';
-                        ctx.fillRect(rightEdge - sellW - buyW, barTop, buyW, rowH);
+                        ctx.fillRect(rightEdge - buyW - sellW, barTop, sellW, rowH);
                     }
 
                     if (Math.abs(r.price - displayPocPrice) < displayStep * 0.55) {
@@ -4630,9 +4630,9 @@
                         ctx.fillText(`₹${nearest.price.toFixed(2)}: ${formatCompactVol(nearest.total)}${nLbl}`, boxX + 5, boxY + 11);
                         ctx.fillStyle = '#34d399';
                         ctx.font = '9px monospace';
-                        ctx.fillText(`S ${nearest.sellPct.toFixed(0)}% (${formatCompactVol(nearest.sell)})`, boxX + 5, boxY + 22);
+                        ctx.fillText(`B ${nearest.buyPct.toFixed(0)}% (${formatCompactVol(nearest.buy)})`, boxX + 5, boxY + 22);
                         ctx.fillStyle = '#f87171';
-                        ctx.fillText(`| B ${nearest.buyPct.toFixed(0)}% (${formatCompactVol(nearest.buy)})`, boxX + 98, boxY + 22);
+                        ctx.fillText(`| S ${nearest.sellPct.toFixed(0)}% (${formatCompactVol(nearest.sell)})`, boxX + 98, boxY + 22);
                     }
                 }
                 ctx.restore();
