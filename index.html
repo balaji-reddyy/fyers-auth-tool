@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.0</strong></span>
-            <span>Chart Suite: Causal Replay (Candles + dVA + Session VP) &amp; Cam H5/L5 Default ON</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.1</strong></span>
+            <span>Chart Fix (v2.17.1): Eliminate Hover Flicker via rAF Render Coalescing &amp; Fixed-Slot Header Badges</span>
         </footer>
     </div>
 
@@ -3014,6 +3014,7 @@
             return ` <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded border ${cls}">${lbl}${sgn}${v.toFixed(2)}%</span>`;
         }
 
+        let lastHeaderTitleSig = '';
         function updateChartModalHeaderTitle(dayPct = activeChartDayPct, candlePct = null, candleTime = '') {
             if (dayPct !== undefined) {
                 activeChartDayPct = dayPct;
@@ -3021,8 +3022,14 @@
             const title = document.getElementById('chartModalTitle');
             if (!title) return;
             const dayHtml = formatPctBadgeHtml(activeChartDayPct, 'Day');
+            const hasCandle = (candlePct !== null && candlePct !== undefined && Number.isFinite(Number(candlePct)));
             const candlePrefix = candleTime ? `${candleTime}` : 'Candle';
-            const candleHtml = formatPctBadgeHtml(candlePct, candlePrefix);
+            const candleHtml = hasCandle
+                ? formatPctBadgeHtml(candlePct, candlePrefix)
+                : ` <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded border border-transparent text-transparent select-none">-- +0.00%</span>`;
+            const sig = `${activeChartSymbol}|${activeChartDate}|${activeChartDayPct}|${hasCandle ? Number(candlePct).toFixed(2) : 'none'}|${candleTime}`;
+            if (sig === lastHeaderTitleSig) return;
+            lastHeaderTitleSig = sig;
             title.innerHTML = `Chart — <span class="text-cyan-300 font-mono bg-cyan-950/70 border border-cyan-700/60 px-2 py-0.5 rounded">${escapeHtml(activeChartSymbol)}</span> <span class="text-slate-300 font-mono text-sm">(${escapeHtml(activeChartDate)})</span>${dayHtml}${candleHtml}`;
         }
 
@@ -3038,6 +3045,7 @@
         function openProfileChartModal(symbol, tradeDateStr) {
             activeChartSymbol = String(symbol || '').trim().toUpperCase();
             activeChartDate = String(tradeDateStr || '').trim();
+            lastHeaderTitleSig = '';
             const modal = document.getElementById('profileChartModal');
             updateChartModalHeaderTitle(lookupCachedBucketDayPct(activeChartSymbol, activeChartDate));
             setChartModeUi('candle');
@@ -3265,9 +3273,17 @@
             const shell = document.getElementById('chartCanvasShell');
             if (shell && !chartResizeObserverBound && typeof ResizeObserver !== 'undefined') {
                 chartResizeObserverBound = true;
-                const ro = new ResizeObserver(() => {
-                    if (cachedDevVaChartData?.bars?.length) {
-                        renderDevelopingVaChart();
+                let lastShellW = 0, lastShellH = 0;
+                const ro = new ResizeObserver(entries => {
+                    const rect = entries?.[0]?.contentRect;
+                    const rw = Math.round(rect?.width || 0);
+                    const rh = Math.round(rect?.height || 0);
+                    if (rw > 0 && rh > 0 && (Math.abs(rw - lastShellW) >= 2 || Math.abs(rh - lastShellH) >= 2)) {
+                        lastShellW = rw;
+                        lastShellH = rh;
+                        if (cachedDevVaChartData?.bars?.length) {
+                            scheduleChartRender();
+                        }
                     }
                 });
                 ro.observe(shell);
@@ -3409,7 +3425,7 @@
                     if (yAxisDragState.active && canvas.id === 'mpPopoutCanvas') {
                         const dy = yAxisDragState.startY - cy;
                         chartViewState.yZoom = Math.max(0.4, Math.min(8.0, yAxisDragState.origZoom * Math.exp(dy / 140.0)));
-                        renderDevelopingVaChart();
+                        scheduleChartRender();
                         return;
                     }
                     if (chartViewState.panning && canvas.id === 'mpPopoutCanvas') {
@@ -3425,7 +3441,7 @@
 
                         const dyRatio = (cy - chartViewState.panStartY) / Math.max(1, plotH);
                         chartViewState.yPanPct = Math.max(-2.0, Math.min(2.0, chartViewState.panOrigYPan + dyRatio));
-                        renderDevelopingVaChart();
+                        scheduleChartRender();
                         return;
                     }
 
@@ -3450,14 +3466,14 @@
                     }
 
                     crosshairState = { active: true, x: cx, y: cy, idx: localIdx, globalIdx, clientX: e.clientX, clientY: e.clientY };
-                    renderDevelopingVaChart();
+                    scheduleChartRender();
                 });
 
                 canvas.addEventListener('mouseleave', () => {
                     if (measureState.dragging || chartViewState.panning) return;
                     crosshairState.active = false;
                     hideChartTooltip();
-                    renderDevelopingVaChart();
+                    scheduleChartRender();
                 });
             });
         }
@@ -3611,6 +3627,15 @@
                 if (prog) prog.classList.add('hidden');
                 renderDevelopingVaChart();
             }
+        }
+
+        let chartRenderRafId = null;
+        function scheduleChartRender() {
+            if (chartRenderRafId !== null) return;
+            chartRenderRafId = requestAnimationFrame(() => {
+                chartRenderRafId = null;
+                renderDevelopingVaChart();
+            });
         }
 
         function renderDevelopingVaChart() {
