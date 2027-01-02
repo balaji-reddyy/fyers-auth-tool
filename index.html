@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.12</strong></span>
-            <span>v2.17.12: Inline Symbol Search in Chart Header &amp; T-1 + T Context View with Blue Session Separator</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.13</strong></span>
+            <span>v2.17.13: Fix T-1 + T Context Fetch (Use S3 Ladder Endpoint + Fallback to Avoid T-2 Lambda 500)</span>
         </footer>
     </div>
 
@@ -3523,6 +3523,80 @@
             onPrevDayCtxToggle();
         }
 
+        function normalizePrevDayBarsFromHistogram(histData, sym, prevDate, stepSize) {
+            const rawBars = Array.isArray(histData?.bars) ? histData.bars : [];
+            if (!rawBars.length) return null;
+            const cumMap = new Map();
+            let cumVol = 0;
+            let cumDelta = 0;
+            const bars = rawBars.map(hb => {
+                const rows = Array.isArray(hb.rows) ? hb.rows : [];
+                let hi = Number(hb.high || 0);
+                let lo = Number(hb.low || 0);
+                let buyV = Number(hb.total_buy || 0);
+                let sellV = Number(hb.total_sell || 0);
+                if (rows.length > 0) {
+                    let rowBuy = 0, rowSell = 0;
+                    rows.forEach(hr => {
+                        const rHi = Number(hr.price_high || hr.price || 0);
+                        const rLo = Number(hr.price_low || hr.price || 0);
+                        if (rHi > 0 && (hi <= 0 || rHi > hi)) hi = rHi;
+                        if (rLo > 0 && (lo <= 0 || rLo < lo)) lo = rLo;
+                        const bv = Math.max(0, Number(hr.buy_vol || 0));
+                        const sv = Math.max(0, Number(hr.sell_vol || 0));
+                        rowBuy += bv;
+                        rowSell += sv;
+                        const pMid = (rHi > 0 && rLo > 0) ? (rHi + rLo) * 0.5 : (rHi || rLo);
+                        const v = bv + sv;
+                        if (pMid > 0 && v > 0 && stepSize > 0) {
+                            const binIdx = Math.round(pMid / stepSize);
+                            let rec = cumMap.get(binIdx);
+                            if (!rec) { rec = { total: 0 }; cumMap.set(binIdx, rec); }
+                            rec.total += v;
+                        }
+                    });
+                    if (buyV <= 0 && sellV <= 0) { buyV = rowBuy; sellV = rowSell; }
+                }
+                const vol = (buyV + sellV) > 0 ? (buyV + sellV) : Number(hb.volume || 0);
+                const o = Number(hb.open || lo || hi || 0);
+                const c = Number(hb.close || hi || lo || 0);
+                const delta = Number.isFinite(Number(hb.delta)) ? Number(hb.delta) : (buyV - sellV);
+                cumVol += vol;
+                cumDelta += delta;
+                const dva = calcCausalDvaFromBinMap(cumMap, stepSize, 0.70) || {
+                    dev_vah: hi || c,
+                    dev_poc: c,
+                    dev_val: lo || c
+                };
+                return {
+                    epoch: Number(hb.epoch || 0),
+                    time_ist: String(hb.time_ist || ''),
+                    open: o,
+                    high: hi || Math.max(o, c),
+                    low: lo || Math.min(o, c),
+                    close: c,
+                    volume: vol,
+                    buy_volume: buyV,
+                    sell_volume: sellV,
+                    buy_pct: vol > 0 ? (buyV / vol) * 100.0 : 0.0,
+                    sell_pct: vol > 0 ? (sellV / vol) * 100.0 : 0.0,
+                    delta,
+                    cum_volume: cumVol,
+                    cum_delta: cumDelta,
+                    dev_vah: dva.dev_vah,
+                    dev_poc: dva.dev_poc,
+                    dev_val: dva.dev_val
+                };
+            });
+            return {
+                status: 'ok',
+                symbol: sym,
+                trade_date: prevDate,
+                bar_count: bars.length,
+                bars
+            };
+        }
+
         async function fetchPrevDayContextChart(forceRefresh = false) {
             const prevDate = String(cachedDevVaChartData?.prev_trading_date || '').trim();
             const sym = String(activeChartSymbol || '').trim().toUpperCase();
@@ -3536,6 +3610,9 @@
             const prog = document.getElementById('chartModalProgressBar');
             const status = document.getElementById('chartModalStatus');
             const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+            const pva = cachedDevVaChartData?.prev_va || {};
+            const refPx = Number(pva.prev_close || cachedDevVaChartData?.bars?.[0]?.close || 0);
+            const stepSize = getConfiguredVpTickConfig(refPx).stepSize;
 
             prevDayChartLoading = true;
             prevDayChartError = '';
@@ -3543,19 +3620,44 @@
             if (status) status.textContent = `Loading T-1 session (${prevDate}) for ${sym}...`;
 
             try {
-                let url = `${PROFILES_API_URL}?req_type=developing_va_chart&symbol=${encodeURIComponent(sym)}&trade_date=${encodeURIComponent(prevDate)}&va_pct=0.70`;
-                if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
-                const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
-                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                const data = await resp.json();
+                // Primary: volume_histogram reads T-1 S3 footprint directly (does not require T-2 prev_va cache, which causes HTTP 500 on developing_va_chart)
+                const mult = getSelectedTickMultiplier();
+                let histUrl = `${PROFILES_API_URL}?req_type=volume_histogram&symbol=${encodeURIComponent(sym)}&trade_date=${encodeURIComponent(prevDate)}&tick_multiplier=${mult}`;
+                if (passcode) histUrl += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+
+                let resolvedData = null;
+                try {
+                    const hResp = await fetch(histUrl, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                    if (hResp.ok) {
+                        const hJson = await hResp.json();
+                        if (hJson && hJson.status === 'ok' && Array.isArray(hJson.bars) && hJson.bars.length > 0) {
+                            resolvedData = normalizePrevDayBarsFromHistogram(hJson, sym, prevDate, stepSize);
+                        }
+                    }
+                } catch (_) {}
+
+                // Fallback: developing_va_chart for T-1 if T-2 prev_va exists in backend cache
+                if (!resolvedData) {
+                    let vaUrl = `${PROFILES_API_URL}?req_type=developing_va_chart&symbol=${encodeURIComponent(sym)}&trade_date=${encodeURIComponent(prevDate)}&va_pct=0.70`;
+                    if (passcode) vaUrl += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+                    const resp = await fetch(vaUrl, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status} (T-1 S3/VA cache unavailable for ${prevDate})`);
+                    const data = await resp.json();
+                    if (data && Array.isArray(data.bars) && data.bars.length > 0) {
+                        resolvedData = data;
+                    } else {
+                        throw new Error(`No bars returned for T-1 (${prevDate})`);
+                    }
+                }
+
                 if (String(activeChartSymbol || '').trim().toUpperCase() !== sym) return null;
-                cachedPrevDayChartData = data;
+                cachedPrevDayChartData = resolvedData;
                 cachedPrevDayChartKey = reqKey;
-                if (status) status.textContent = `Loaded T-1 (${prevDate}: ${data.bar_count || 0} bars) + T (${activeChartDate}: ${cachedDevVaChartData?.bar_count || 0} bars) for ${sym}.`;
-                return data;
+                if (status) status.textContent = `Loaded T-1 (${prevDate}: ${resolvedData.bar_count || 0} bars) + T (${activeChartDate}: ${cachedDevVaChartData?.bar_count || 0} bars) for ${sym}.`;
+                return resolvedData;
             } catch (err) {
                 prevDayChartError = err.message;
-                if (status) status.textContent = `T-1 context load note: ${err.message}`;
+                if (status) status.textContent = `T-1 context unavailable (${prevDate}): ${err.message}`;
                 return null;
             } finally {
                 prevDayChartLoading = false;
