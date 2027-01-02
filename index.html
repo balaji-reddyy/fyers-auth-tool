@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.14</strong></span>
-            <span>v2.17.14: Fix T-1 + T Context (Auto-Infer T-1 Date + Safe Prepend Without Replacing T Bars)</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.15</strong></span>
+            <span>v2.17.15: Optional VWAP + ATR(10) Bands &amp; ATR(14) Potency Markers (Off by Default)</span>
         </footer>
     </div>
 
@@ -676,6 +676,9 @@
                         </label>
                         <label class="flex items-center gap-1 cursor-pointer text-blue-300 ml-1.5" title="Show Previous Trading Day (T-1) + Current Day (T) separated by a blue session divider">
                             <input type="checkbox" id="ind_prev_day_ctx" onchange="onPrevDayCtxToggle()" class="accent-blue-500"> T-1 + T
+                        </label>
+                        <label class="flex items-center gap-1 cursor-pointer text-sky-300 ml-1.5" title="Optional VWAP + ATR(10)x1.5 Bands & ATR(14)x2 Potency Markers (Off by default)">
+                            <input type="checkbox" id="ind_vwap_bands" onchange="onVwapBandsToggle()" class="accent-sky-400"> VWAP Bands
                         </label>
                         <label class="flex items-center gap-1 cursor-pointer text-slate-300 ml-1.5">
                             <input type="checkbox" id="ind_hide_subpanel_hdr" onchange="syncHideSubpanelFromHeader(this.checked)" class="accent-orange-500"> Hide Vol/CVD
@@ -823,6 +826,9 @@
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-blue-300" title="Show Previous Trading Day (T-1) + Current Day (T) separated by a blue session divider">
                     <input type="checkbox" id="ind_prev_day_ctx_bar" onchange="syncPrevDayCtxFromBar(this.checked)" class="accent-blue-500"> T-1 + T
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-sky-300" title="Optional VWAP + ATR(10)x1.5 Bands & ATR(14)x2 Potency Markers (Off by default)">
+                    <input type="checkbox" id="ind_vwap_bands_bar" onchange="syncVwapBandsFromBar(this.checked)" class="accent-sky-400"> VWAP Bands
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-slate-300">
                     <input type="checkbox" id="ind_hide_subpanel" onchange="toggleChartSubpanelVisibility()" class="accent-orange-500"> Hide Vol/CVD
@@ -4356,6 +4362,106 @@
             });
         }
 
+        function onVwapBandsToggle() {
+            const hdrCb = document.getElementById('ind_vwap_bands');
+            const barCb = document.getElementById('ind_vwap_bands_bar');
+            const checked = Boolean(hdrCb?.checked);
+            if (barCb) barCb.checked = checked;
+            if (checked && !hasValidS3LadderForActiveChart() && !volumeHistogramLoading) {
+                fetchVolumeHistogramChart(true, false);
+            }
+            scheduleChartRender();
+        }
+
+        function syncVwapBandsFromBar(checked) {
+            const hdrCb = document.getElementById('ind_vwap_bands');
+            if (hdrCb) hdrCb.checked = Boolean(checked);
+            onVwapBandsToggle();
+        }
+
+        function computeCausalVwapAtrSeries(tBars, atrLen = 10, atrMult = 1.5, atrPotLen = 14, atrPotMult = 2.0) {
+            const hBarsByEpoch = {};
+            const hBarsByTime = {};
+            if (cachedVolumeHistogramData && cachedVolumeHistogramData.status === 'ok') {
+                (cachedVolumeHistogramData.bars || []).forEach(hb => {
+                    hBarsByEpoch[Number(hb.epoch)] = hb;
+                    if (hb.time_ist) hBarsByTime[String(hb.time_ist)] = hb;
+                });
+            }
+
+            let cumPv = 0.0;
+            let cumVol = 0.0;
+            let rma10 = null;
+            let rma14 = null;
+            let prevClose = null;
+            const out = [];
+
+            for (let i = 0; i < tBars.length; i++) {
+                const b = tBars[i];
+                const h = Number(b.high || 0);
+                const l = Number(b.low || 0);
+                const c = Number(b.close || 0);
+                const hb = hBarsByEpoch[Number(b.epoch)] || hBarsByTime[String(b.time_ist || '')];
+                const rows = (hb && Array.isArray(hb.rows)) ? hb.rows : null;
+
+                let barPv = 0.0;
+                let barLv = 0.0;
+                if (rows && rows.length > 0) {
+                    for (let j = 0; j < rows.length; j++) {
+                        const hr = rows[j];
+                        const pMid = (Number(hr.price_low || 0) + Number(hr.price_high || 0)) * 0.5;
+                        const px = pMid > 0 ? pMid : Number(hr.price || 0);
+                        const v = Math.max(0, Number(hr.buy_vol || 0)) + Math.max(0, Number(hr.sell_vol || 0));
+                        if (px > 0 && v > 0) {
+                            barPv += px * v;
+                            barLv += v;
+                        }
+                    }
+                }
+                if (barLv > 0) {
+                    cumPv += barPv;
+                    cumVol += barLv;
+                } else {
+                    const fallbackVol = Math.max(0, Number(b.buy_volume || 0) + Number(b.sell_volume || 0) || Number(b.volume || 0));
+                    const tp = (h + l + c) / 3.0;
+                    if (fallbackVol > 0 && tp > 0) {
+                        cumPv += tp * fallbackVol;
+                        cumVol += fallbackVol;
+                    }
+                }
+                const vwap = cumVol > 0 ? (cumPv / cumVol) : c;
+
+                const tr = (prevClose !== null && prevClose > 0)
+                    ? Math.max(h - l, Math.abs(h - prevClose), Math.abs(l - prevClose))
+                    : Math.max(0, h - l);
+                prevClose = c;
+
+                if (rma10 === null) rma10 = tr;
+                else rma10 = (rma10 * (atrLen - 1) + tr) / atrLen;
+
+                if (rma14 === null) rma14 = tr;
+                else rma14 = (rma14 * (atrPotLen - 1) + tr) / atrPotLen;
+
+                const upperBand = vwap + (rma10 * atrMult);
+                const lowerBand = vwap - (rma10 * atrMult);
+                const atrThreshold = rma14 * atrPotMult;
+                const crossUpper = (c - upperBand) > atrThreshold;
+                const crossLower = (lowerBand - c) > atrThreshold;
+
+                out.push({
+                    vwap,
+                    upperBand,
+                    lowerBand,
+                    atr10: rma10,
+                    atr14: rma14,
+                    atrThreshold,
+                    crossUpper,
+                    crossLower
+                });
+            }
+            return out;
+        }
+
         function renderDevelopingVaChart() {
             syncChartCanvasResolution();
             initChartCrosshairListeners();
@@ -4847,6 +4953,53 @@
                     ctx.stroke();
                 });
                 ctx.restore();
+            }
+
+            // Optional VWAP + ATR(10)x1.5 Bands & ATR(14)x2 Potency Markers (strictly causal on T)
+            const showVwapBands = isIndChecked('ind_vwap_bands', false);
+            if (!isHistMode && showVwapBands && causalTBars.length > 0) {
+                const vwapSeries = computeCausalVwapAtrSeries(causalTBars, 10, 1.5, 14, 2.0);
+                const tSeg = sessionSegments.find(seg => seg.length > 0 && seg[0].b._session === 'T');
+                if (tSeg && tSeg.length > 0) {
+                    ctx.save();
+                    const drawSeriesLine = (getter, color, width = 1.35, dash = []) => {
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = width;
+                        ctx.setLineDash(dash);
+                        ctx.beginPath();
+                        let started = false;
+                        tSeg.forEach(({ i }) => {
+                            const tIdx = (viewStart + i) - tStartOffset;
+                            const pt = vwapSeries[tIdx];
+                            if (!pt || !Number.isFinite(getter(pt))) return;
+                            const x = xOf(i), y = yOf(getter(pt));
+                            if (!started) { ctx.moveTo(x, y); started = true; }
+                            else ctx.lineTo(x, y);
+                        });
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                    };
+                    drawSeriesLine(pt => pt.upperBand, '#facc15', 1.25);
+                    drawSeriesLine(pt => pt.lowerBand, '#dc5e5e', 1.25);
+                    drawSeriesLine(pt => pt.vwap, '#3b82f6', 1.75);
+
+                    ctx.font = '12px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    tSeg.forEach(({ b, i }) => {
+                        const tIdx = (viewStart + i) - tStartOffset;
+                        const pt = vwapSeries[tIdx];
+                        if (!pt) return;
+                        const cx = xOf(i);
+                        if (pt.crossUpper) {
+                            ctx.fillText('🌺', cx, Math.min(padT + plotH - 8, yOf(Number(b.low || b.close)) + 14));
+                        }
+                        if (pt.crossLower) {
+                            ctx.fillText('🌺', cx, Math.max(padT + 10, yOf(Number(b.high || b.close)) - 14));
+                        }
+                    });
+                    ctx.restore();
+                }
             }
 
             // Blue Day/Session Separator between T-1 and T when T-1 + T view is active
