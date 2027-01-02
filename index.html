@@ -623,17 +623,29 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.11</strong></span>
-            <span>v2.17.11: Fix Session VP Buy/Sell Color Mapping (Green = Buy, Red = Sell)</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.12</strong></span>
+            <span>v2.17.12: Inline Symbol Search in Chart Header &amp; T-1 + T Context View with Blue Session Separator</span>
         </footer>
     </div>
 
     <!-- Developing Profile & Camarilla Pop-Out Chart Modal -->
-    <div id="profileChartModal" class="fixed inset-0 bg-slate-950/90 flex items-center justify-center p-3 sm:p-6 z-50 hidden" onkeydown="if(event.key==='Escape') closeProfileChartModal()">
+    <div id="profileChartModal" class="fixed inset-0 bg-slate-950/90 flex items-center justify-center p-3 sm:p-6 z-50 hidden" onkeydown="if(event.key==='Escape'){ const sb = document.getElementById('chartSymbolSearchBox'); if(sb && !sb.classList.contains('hidden')){ closeChartInlineSymbolSearch(); event.stopPropagation(); } else { closeProfileChartModal(); } }">
         <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-6xl p-4 sm:p-5 space-y-3 shadow-2xl max-h-[95vh] overflow-y-auto">
             <div id="chartModalHeader" class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                <div>
-                    <h3 id="chartModalTitle" class="text-base font-bold text-orange-400">Chart</h3>
+                <div class="relative">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <h3 id="chartModalTitle" class="text-base font-bold text-orange-400">Chart</h3>
+                        <div id="chartSymbolSearchBox" class="hidden relative flex items-center gap-1 bg-slate-950 border border-cyan-500/80 rounded-lg px-2 py-0.5 shadow-lg">
+                            <svg class="w-3.5 h-3.5 text-cyan-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            <input type="text" id="chartInlineSymbolInput" placeholder="Search symbol (e.g. RELIANCE)..." autocomplete="off"
+                                oninput="onChartInlineSymbolInput()"
+                                onkeydown="handleChartInlineSymbolKey(event)"
+                                class="w-44 sm:w-52 bg-transparent text-xs font-mono uppercase text-cyan-200 placeholder-slate-500 outline-none">
+                            <button type="button" onclick="submitChartInlineSymbolSearch()" class="px-1.5 py-0.5 rounded bg-cyan-600 hover:bg-cyan-500 text-[10px] font-mono font-semibold text-white transition">Go</button>
+                            <button type="button" onclick="closeChartInlineSymbolSearch()" title="Cancel (Esc)" class="px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-mono text-slate-300">✕</button>
+                            <div id="chartInlineSymbolDropdown" class="hidden absolute left-0 top-full mt-1 w-72 max-h-64 overflow-y-auto bg-slate-950 border border-slate-700 rounded-lg shadow-2xl z-[70] divide-y divide-slate-800/80 text-xs font-mono"></div>
+                        </div>
+                    </div>
                     <p id="chartModalSubtitle" class="text-[11px] font-mono text-slate-400">T-1 VAH/POC/VAL (dotted) • dVAH (green band) • dVAL (red band) • dPOC (yellow) • Cam H3-L5</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -661,6 +673,9 @@
                         </label>
                         <label class="flex items-center gap-1 cursor-pointer text-emerald-300 ml-1.5" title="Optional FYERS-Style Volume Imbalance Icons (Off by default; reuses Ticks selector, 3.0x threshold)">
                             <input type="checkbox" id="ind_vol_imbalance" onchange="onVolImbalanceToggle()" class="accent-emerald-400"> Vol Imb
+                        </label>
+                        <label class="flex items-center gap-1 cursor-pointer text-blue-300 ml-1.5" title="Show Previous Trading Day (T-1) + Current Day (T) separated by a blue session divider">
+                            <input type="checkbox" id="ind_prev_day_ctx" onchange="onPrevDayCtxToggle()" class="accent-blue-500"> T-1 + T
                         </label>
                         <label class="flex items-center gap-1 cursor-pointer text-slate-300 ml-1.5">
                             <input type="checkbox" id="ind_hide_subpanel_hdr" onchange="syncHideSubpanelFromHeader(this.checked)" class="accent-orange-500"> Hide Vol/CVD
@@ -805,6 +820,9 @@
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-emerald-300" title="Optional FYERS-Style Volume Imbalance Icons (Off by default; reuses Ticks selector)">
                     <input type="checkbox" id="ind_vol_imbalance_bar" onchange="syncVolImbalanceFromBar(this.checked)" class="accent-emerald-400"> Vol Imb
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer text-blue-300" title="Show Previous Trading Day (T-1) + Current Day (T) separated by a blue session divider">
+                    <input type="checkbox" id="ind_prev_day_ctx_bar" onchange="syncPrevDayCtxFromBar(this.checked)" class="accent-blue-500"> T-1 + T
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-slate-300">
                     <input type="checkbox" id="ind_hide_subpanel" onchange="toggleChartSubpanelVisibility()" class="accent-orange-500"> Hide Vol/CVD
@@ -3325,7 +3343,150 @@
             const sig = `${activeChartSymbol}|${activeChartDate}|${activeChartDayPct}|${hasCandle ? Number(candlePct).toFixed(2) : 'none'}|${candleTime}`;
             if (sig === lastHeaderTitleSig) return;
             lastHeaderTitleSig = sig;
-            title.innerHTML = `Chart — <span class="text-cyan-300 font-mono bg-cyan-950/70 border border-cyan-700/60 px-2 py-0.5 rounded">${escapeHtml(activeChartSymbol)}</span> <span class="text-slate-300 font-mono text-sm">(${escapeHtml(activeChartDate)})</span>${dayHtml}${candleHtml}`;
+            title.innerHTML = `Chart — <button type="button" onclick="openChartInlineSymbolSearch()" title="Click to search & switch symbol" class="inline-flex items-center gap-1.5 text-cyan-300 hover:text-white font-mono bg-cyan-950/70 hover:bg-cyan-900/80 border border-cyan-700/60 hover:border-cyan-400 px-2 py-0.5 rounded cursor-pointer transition"><span>${escapeHtml(activeChartSymbol)}</span><svg class="w-3 h-3 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></button> <span class="text-slate-300 font-mono text-sm">(${escapeHtml(activeChartDate)})</span>${dayHtml}${candleHtml}`;
+        }
+
+        let chartInlineDropdownIdx = -1;
+        let chartInlineMatches = [];
+
+        function getKnownPortalSymbols() {
+            const seen = new Map();
+            const addSym = (rawSym, meta = '') => {
+                const clean = String(rawSym || '').trim().toUpperCase().replace(/^NSE:/, '').replace(/-EQ$/, '');
+                if (!clean || clean === '-') return;
+                if (!seen.has(clean)) seen.set(clean, { symbol: clean, meta });
+                else if (meta && !seen.get(clean).meta) seen.get(clean).meta = meta;
+            };
+            if (cachedVaBucketsData && cachedVaBucketsData.buckets) {
+                const b = cachedVaBucketsData.buckets;
+                (b.above_vah || []).forEach(r => addSym(r.symbol, `Above VAH (${Number(r.pct_change || 0) >= 0 ? '+' : ''}${Number(r.pct_change || 0).toFixed(2)}%)`));
+                (b.below_val || []).forEach(r => addSym(r.symbol, `Below VAL (${Number(r.pct_change || 0) >= 0 ? '+' : ''}${Number(r.pct_change || 0).toFixed(2)}%)`));
+                (b.between_va || []).forEach(r => addSym(r.symbol, `Between VA (${Number(r.pct_change || 0) >= 0 ? '+' : ''}${Number(r.pct_change || 0).toFixed(2)}%)`));
+                (b.no_data || []).forEach(r => addSym(r.symbol, 'No Data'));
+            }
+            (cachedAuditLogs || []).forEach(item => addSym(item.symbol, item.strategy ? `Audit: ${item.strategy}` : 'Audit'));
+            if (activeChartSymbol) addSym(activeChartSymbol, 'Active');
+            return Array.from(seen.values()).sort((a, b) => a.symbol.localeCompare(b.symbol));
+        }
+
+        function openChartInlineSymbolSearch() {
+            const box = document.getElementById('chartSymbolSearchBox');
+            const inp = document.getElementById('chartInlineSymbolInput');
+            if (!box || !inp) return;
+            box.classList.remove('hidden');
+            inp.value = '';
+            chartInlineDropdownIdx = -1;
+            onChartInlineSymbolInput();
+            setTimeout(() => { inp.focus(); inp.select(); }, 10);
+        }
+
+        function closeChartInlineSymbolSearch() {
+            const box = document.getElementById('chartSymbolSearchBox');
+            const dd = document.getElementById('chartInlineSymbolDropdown');
+            if (box) box.classList.add('hidden');
+            if (dd) dd.classList.add('hidden');
+            chartInlineDropdownIdx = -1;
+        }
+
+        function onChartInlineSymbolInput() {
+            const inp = document.getElementById('chartInlineSymbolInput');
+            const dd = document.getElementById('chartInlineSymbolDropdown');
+            if (!inp || !dd) return;
+            const q = String(inp.value || '').trim().toUpperCase().replace(/^NSE:/, '').replace(/-EQ$/, '');
+            const pool = getKnownPortalSymbols();
+            const starts = q ? pool.filter(x => x.symbol.startsWith(q)) : pool;
+            const contains = q ? pool.filter(x => !x.symbol.startsWith(q) && x.symbol.includes(q)) : [];
+            chartInlineMatches = [...starts, ...contains].slice(0, 30);
+            chartInlineDropdownIdx = chartInlineMatches.length > 0 ? 0 : -1;
+            renderChartInlineDropdown();
+        }
+
+        function renderChartInlineDropdown() {
+            const dd = document.getElementById('chartInlineSymbolDropdown');
+            if (!dd) return;
+            if (!chartInlineMatches.length) {
+                dd.innerHTML = `<div class="px-3 py-2 text-slate-400">Press Enter to load typed symbol...</div>`;
+                dd.classList.remove('hidden');
+                return;
+            }
+            dd.innerHTML = chartInlineMatches.map((item, idx) => {
+                const activeCls = idx === chartInlineDropdownIdx ? 'bg-cyan-950/90 text-cyan-200' : 'text-slate-200 hover:bg-slate-900';
+                return `<button type="button" onmousedown="event.preventDefault(); selectChartInlineSymbol('${escapeHtml(item.symbol)}')" class="w-full px-3 py-1.5 text-left flex items-center justify-between gap-2 ${activeCls}">` +
+                    `<span class="font-bold text-orange-300">${escapeHtml(item.symbol)}</span>` +
+                    `<span class="text-[10px] text-slate-400 truncate">${escapeHtml(item.meta || '')}</span>` +
+                `</button>`;
+            }).join('');
+            dd.classList.remove('hidden');
+        }
+
+        function handleChartInlineSymbolKey(e) {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                closeChartInlineSymbolSearch();
+                return;
+            }
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (chartInlineMatches.length > 0) {
+                    chartInlineDropdownIdx = (chartInlineDropdownIdx + 1) % chartInlineMatches.length;
+                    renderChartInlineDropdown();
+                }
+                return;
+            }
+            if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (chartInlineMatches.length > 0) {
+                    chartInlineDropdownIdx = (chartInlineDropdownIdx - 1 + chartInlineMatches.length) % chartInlineMatches.length;
+                    renderChartInlineDropdown();
+                }
+                return;
+            }
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (chartInlineDropdownIdx >= 0 && chartInlineDropdownIdx < chartInlineMatches.length) {
+                    selectChartInlineSymbol(chartInlineMatches[chartInlineDropdownIdx].symbol);
+                } else {
+                    submitChartInlineSymbolSearch();
+                }
+            }
+        }
+
+        function submitChartInlineSymbolSearch() {
+            const inp = document.getElementById('chartInlineSymbolInput');
+            const raw = String(inp?.value || '').trim().toUpperCase().replace(/^NSE:/, '').replace(/-EQ$/, '');
+            if (!raw) {
+                closeChartInlineSymbolSearch();
+                return;
+            }
+            selectChartInlineSymbol(raw);
+        }
+
+        async function selectChartInlineSymbol(sym) {
+            const clean = String(sym || '').trim().toUpperCase().replace(/^NSE:/, '').replace(/-EQ$/, '');
+            closeChartInlineSymbolSearch();
+            if (!clean || !activeChartDate) return;
+            if (clean === activeChartSymbol) return;
+            activeChartSymbol = clean;
+            lastHeaderTitleSig = '';
+            updateChartModalHeaderTitle(lookupCachedBucketDayPct(activeChartSymbol, activeChartDate));
+            cachedVolumeHistogramData = null;
+            cachedVolumeHistogramKey = '';
+            cachedPrevDayChartData = null;
+            cachedPrevDayChartKey = '';
+            cachedPrevVolumeHistogramData = null;
+            cachedPrevVolumeHistogramKey = '';
+            volumeHistogramLoading = false;
+            volumeHistogramError = '';
+            crosshairState.active = false;
+            stopReplayTimer();
+            replayState.enabled = false;
+            resetMeasureState(true);
+            hideChartTooltip();
+            await fetchDevelopingVaChart();
+            if (getActiveChartMode() === 'histogram') {
+                await fetchVolumeHistogramChart();
+            }
         }
 
         function lookupCachedBucketDayPct(symbol, tradeDateStr) {
@@ -3337,15 +3498,86 @@
             return hit && hit.pct_change !== undefined ? Number(hit.pct_change) : null;
         }
 
+        let cachedPrevDayChartData = null;
+        let cachedPrevDayChartKey = '';
+        let prevDayChartLoading = false;
+        let prevDayChartError = '';
+
+        function onPrevDayCtxToggle() {
+            const hdrCb = document.getElementById('ind_prev_day_ctx');
+            const barCb = document.getElementById('ind_prev_day_ctx_bar');
+            const checked = Boolean(hdrCb?.checked);
+            if (barCb) barCb.checked = checked;
+            if (checked) {
+                fetchPrevDayContextChart().then(() => {
+                    resetChartViewport(true);
+                });
+            } else {
+                resetChartViewport(true);
+            }
+        }
+
+        function syncPrevDayCtxFromBar(checked) {
+            const hdrCb = document.getElementById('ind_prev_day_ctx');
+            if (hdrCb) hdrCb.checked = Boolean(checked);
+            onPrevDayCtxToggle();
+        }
+
+        async function fetchPrevDayContextChart(forceRefresh = false) {
+            const prevDate = String(cachedDevVaChartData?.prev_trading_date || '').trim();
+            const sym = String(activeChartSymbol || '').trim().toUpperCase();
+            if (!sym || !prevDate) return null;
+            const reqKey = `${sym}|${prevDate}`;
+            if (!forceRefresh && cachedPrevDayChartData && cachedPrevDayChartKey === reqKey) {
+                return cachedPrevDayChartData;
+            }
+            if (prevDayChartLoading) return null;
+
+            const prog = document.getElementById('chartModalProgressBar');
+            const status = document.getElementById('chartModalStatus');
+            const passcode = sessionStorage.getItem('fyers_session_passcode') || '';
+
+            prevDayChartLoading = true;
+            prevDayChartError = '';
+            if (prog) prog.classList.remove('hidden');
+            if (status) status.textContent = `Loading T-1 session (${prevDate}) for ${sym}...`;
+
+            try {
+                let url = `${PROFILES_API_URL}?req_type=developing_va_chart&symbol=${encodeURIComponent(sym)}&trade_date=${encodeURIComponent(prevDate)}&va_pct=0.70`;
+                if (passcode) url += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
+                const resp = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                const data = await resp.json();
+                if (String(activeChartSymbol || '').trim().toUpperCase() !== sym) return null;
+                cachedPrevDayChartData = data;
+                cachedPrevDayChartKey = reqKey;
+                if (status) status.textContent = `Loaded T-1 (${prevDate}: ${data.bar_count || 0} bars) + T (${activeChartDate}: ${cachedDevVaChartData?.bar_count || 0} bars) for ${sym}.`;
+                return data;
+            } catch (err) {
+                prevDayChartError = err.message;
+                if (status) status.textContent = `T-1 context load note: ${err.message}`;
+                return null;
+            } finally {
+                prevDayChartLoading = false;
+                if (prog) prog.classList.add('hidden');
+                scheduleChartRender();
+            }
+        }
+
         function openProfileChartModal(symbol, tradeDateStr) {
             activeChartSymbol = String(symbol || '').trim().toUpperCase();
             activeChartDate = String(tradeDateStr || '').trim();
             lastHeaderTitleSig = '';
+            closeChartInlineSymbolSearch();
             const modal = document.getElementById('profileChartModal');
             updateChartModalHeaderTitle(lookupCachedBucketDayPct(activeChartSymbol, activeChartDate));
             setChartModeUi('candle');
             cachedVolumeHistogramData = null;
             cachedVolumeHistogramKey = '';
+            cachedPrevDayChartData = null;
+            cachedPrevDayChartKey = '';
+            prevDayChartLoading = false;
+            prevDayChartError = '';
             volumeHistogramLoading = false;
             volumeHistogramError = '';
             crosshairState.active = false;
@@ -3362,6 +3594,7 @@
 
         function closeProfileChartModal() {
             const modal = document.getElementById('profileChartModal');
+            closeChartInlineSymbolSearch();
             crosshairState.active = false;
             stopReplayTimer();
             replayState.enabled = false;
@@ -3445,6 +3678,10 @@
                 }
 
                 if (status) status.textContent = `Loaded ${data.bar_count || 0} bars for ${data.symbol || activeChartSymbol} on ${data.trade_date} (T-1: ${data.prev_trading_date}).`;
+                if (isIndChecked('ind_prev_day_ctx', false)) {
+                    await fetchPrevDayContextChart(true);
+                    resetChartViewport(false);
+                }
                 renderDevelopingVaChart();
             } catch (err) {
                 if (status) status.textContent = `Chart error: ${err.message}`;
@@ -4008,8 +4245,8 @@
             ctx.fillRect(0, 0, w, h);
 
             const data = cachedDevVaChartData;
-            const allBars = data?.bars || [];
-            if (!allBars.length) {
+            const tBarsRaw = data?.bars || [];
+            if (!tBarsRaw.length) {
                 ctx.fillStyle = '#64748b';
                 ctx.font = '14px monospace';
                 ctx.fillText('No chart bars available.', 32, h / 2);
@@ -4017,19 +4254,36 @@
             }
 
             const pva = data.prev_va || {};
-            const refPriceForTick = Number(pva.prev_close || allBars[0]?.close || 0);
+            const refPriceForTick = Number(pva.prev_close || tBarsRaw[0]?.close || 0);
             const vpTickCfg = getConfiguredVpTickConfig(refPriceForTick);
             const causalEndIdx = replayState.enabled
-                ? Math.max(0, Math.min(allBars.length - 1, replayState.cursorIdx))
-                : (allBars.length - 1);
-            const causalAllBars = buildCausalReplayBars(allBars, causalEndIdx, vpTickCfg.stepSize);
+                ? Math.max(0, Math.min(tBarsRaw.length - 1, replayState.cursorIdx))
+                : (tBarsRaw.length - 1);
+            const causalTBars = buildCausalReplayBars(tBarsRaw, causalEndIdx, vpTickCfg.stepSize).map(b => Object.assign({}, b, {
+                _session: 'T',
+                _sessionDate: String(data.trade_date || activeChartDate || '')
+            }));
 
-            const totalBars = causalAllBars.length;
+            const showPrevCtx = isIndChecked('ind_prev_day_ctx', false);
+            const prevExpectedKey = `${String(activeChartSymbol || '').trim().toUpperCase()}|${String(data.prev_trading_date || '').trim()}`;
+            const prevRawBars = (showPrevCtx && cachedPrevDayChartData && cachedPrevDayChartKey === prevExpectedKey && Array.isArray(cachedPrevDayChartData.bars))
+                ? cachedPrevDayChartData.bars
+                : [];
+            const prevTaggedBars = prevRawBars.map(b => Object.assign({}, b, {
+                _session: 'T-1',
+                _sessionDate: String(data.prev_trading_date || '')
+            }));
+
+            const tStartOffset = prevTaggedBars.length;
+            const combinedCausalBars = [...prevTaggedBars, ...causalTBars];
+            const combinedFullCount = prevTaggedBars.length + tBarsRaw.length;
+
+            const totalBars = combinedCausalBars.length;
             let viewStart = Math.max(0, Math.min(totalBars - 1, chartViewState.startIdx || 0));
             let viewEnd = (chartViewState.endIdx >= viewStart && chartViewState.endIdx < totalBars)
                 ? chartViewState.endIdx
                 : (totalBars - 1);
-            const bars = causalAllBars.slice(viewStart, viewEnd + 1);
+            const bars = combinedCausalBars.slice(viewStart, viewEnd + 1);
 
             const showCandles = isIndChecked('ind_candles');
             const showDevVah = isIndChecked('ind_dev_vah');
@@ -4052,7 +4306,8 @@
             const plotW = Math.max(140, totalPlotW - vpOverlayW - vpSafeGapW);
 
             const isHistMode = (getActiveChartMode() === 'histogram');
-            const scaleSourceBars = replayState.enabled ? allBars : bars;
+            const allBars = combinedCausalBars;
+            const scaleSourceBars = replayState.enabled ? [...prevTaggedBars, ...tBarsRaw] : bars;
             const prices = [];
             scaleSourceBars.forEach(b => { prices.push(Number(b.high), Number(b.low)); });
             if (isHistMode && cachedVolumeHistogramData && cachedVolumeHistogramData.status === 'ok') {
@@ -4108,7 +4363,7 @@
             const span = Math.max(0.01, maxP - minP);
             const yOf = p => padT + ((maxP - Number(p)) / span) * plotH;
             const priceOf = y => maxP - ((Number(y) - padT) / Math.max(1, plotH)) * span;
-            const slotCount = replayState.enabled ? Math.max(1, allBars.length) : Math.max(1, bars.length);
+            const slotCount = replayState.enabled ? Math.max(1, combinedFullCount) : Math.max(1, bars.length);
             const stepX = plotW / slotCount;
             const xOf = i => padL + (i + 0.5) * stepX;
 
@@ -4125,35 +4380,54 @@
                 ctx.fillText((maxP - (g / 5) * span).toFixed(1), 6, gy + 4);
             }
 
-            // Developing VAH Green Band & VAL Red Band (shaded from POC; stroke only outer dVAH/dVAL boundary so dPOC stays strictly yellow)
+            // Developing VAH Green Band & VAL Red Band (segmented per session so T-1 and T never bridge across the blue separator)
+            const getSessionSegments = () => {
+                const segs = [];
+                let cur = [];
+                bars.forEach((b, i) => {
+                    if (!cur.length || cur[cur.length - 1].b._session === b._session) {
+                        cur.push({ b, i });
+                    } else {
+                        segs.push(cur);
+                        cur = [{ b, i }];
+                    }
+                });
+                if (cur.length) segs.push(cur);
+                return segs;
+            };
+            const sessionSegments = getSessionSegments();
+
             const drawBand = (upperKey, lowerKey, fillRgba, strokeColor, strokeKey) => {
                 ctx.save();
-                ctx.beginPath();
-                bars.forEach((b, i) => {
-                    const x = xOf(i), y = yOf(b[upperKey]);
-                    if (i === 0) ctx.moveTo(x, y);
-                    else { ctx.lineTo(x, yOf(bars[i - 1][upperKey])); ctx.lineTo(x, y); }
-                });
-                for (let i = bars.length - 1; i >= 0; i--) {
-                    const x = xOf(i), y = yOf(bars[i][lowerKey]);
-                    ctx.lineTo(x, y);
-                    if (i > 0) ctx.lineTo(xOf(i - 1), y);
-                }
-                ctx.closePath();
-                ctx.fillStyle = fillRgba;
-                ctx.fill();
-
-                if (strokeKey) {
+                sessionSegments.forEach(seg => {
                     ctx.beginPath();
-                    bars.forEach((b, i) => {
-                        const x = xOf(i), y = yOf(b[strokeKey]);
-                        if (i === 0) ctx.moveTo(x, y);
-                        else { ctx.lineTo(x, yOf(bars[i - 1][strokeKey])); ctx.lineTo(x, y); }
+                    seg.forEach(({ b, i }, idxInSeg) => {
+                        const x = xOf(i), y = yOf(b[upperKey]);
+                        if (idxInSeg === 0) ctx.moveTo(x, y);
+                        else { ctx.lineTo(x, yOf(seg[idxInSeg - 1].b[upperKey])); ctx.lineTo(x, y); }
                     });
-                    ctx.strokeStyle = strokeColor;
-                    ctx.lineWidth = 1.65;
-                    ctx.stroke();
-                }
+                    for (let k = seg.length - 1; k >= 0; k--) {
+                        const { b, i } = seg[k];
+                        const x = xOf(i), y = yOf(b[lowerKey]);
+                        ctx.lineTo(x, y);
+                        if (k > 0) ctx.lineTo(xOf(seg[k - 1].i), y);
+                    }
+                    ctx.closePath();
+                    ctx.fillStyle = fillRgba;
+                    ctx.fill();
+
+                    if (strokeKey) {
+                        ctx.beginPath();
+                        seg.forEach(({ b, i }, idxInSeg) => {
+                            const x = xOf(i), y = yOf(b[strokeKey]);
+                            if (idxInSeg === 0) ctx.moveTo(x, y);
+                            else { ctx.lineTo(x, yOf(seg[idxInSeg - 1].b[strokeKey])); ctx.lineTo(x, y); }
+                        });
+                        ctx.strokeStyle = strokeColor;
+                        ctx.lineWidth = 1.65;
+                        ctx.stroke();
+                    }
+                });
                 ctx.restore();
             };
 
@@ -4434,24 +4708,69 @@
                 });
             }
 
-            // Developing POC Yellow stepped line
+            // Developing POC Yellow stepped line (segmented per session)
             if (!isHistMode && showDevPoc) {
                 ctx.save();
                 ctx.strokeStyle = '#facc15';
                 ctx.lineWidth = 2.2;
-                ctx.beginPath();
-                bars.forEach((b, i) => {
-                    const x = xOf(i), y = yOf(b.dev_poc);
-                    if (i === 0) ctx.moveTo(x, y);
-                    else { ctx.lineTo(x, yOf(bars[i - 1].dev_poc)); ctx.lineTo(x, y); }
+                sessionSegments.forEach(seg => {
+                    ctx.beginPath();
+                    seg.forEach(({ b, i }, idxInSeg) => {
+                        const x = xOf(i), y = yOf(b.dev_poc);
+                        if (idxInSeg === 0) ctx.moveTo(x, y);
+                        else { ctx.lineTo(x, yOf(seg[idxInSeg - 1].b.dev_poc)); ctx.lineTo(x, y); }
+                    });
+                    ctx.stroke();
                 });
+                ctx.restore();
+            }
+
+            // Blue Day/Session Separator between T-1 and T when T-1 + T view is active
+            let sessionSepX = null;
+            if (showPrevCtx && tStartOffset > 0 && tStartOffset > viewStart && tStartOffset <= viewEnd) {
+                const localBoundaryIdx = tStartOffset - viewStart;
+                sessionSepX = padL + localBoundaryIdx * stepX;
+                ctx.save();
+                // Subtle cool tint over T-1 region so T remains crisp
+                ctx.fillStyle = 'rgba(30, 58, 138, 0.08)';
+                ctx.fillRect(padL, padT, Math.max(0, sessionSepX - padL), plotH);
+
+                // Vibrant Blue vertical day separator
+                ctx.strokeStyle = '#3b82f6';
+                ctx.lineWidth = 2.2;
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                ctx.moveTo(sessionSepX, padT);
+                ctx.lineTo(sessionSepX, h - padB);
                 ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Session badges on left & right of separator
+                ctx.font = 'bold 10px monospace';
+                const prevLbl = `T-1 (${data.prev_trading_date || ''})`;
+                const curLbl = `T (${data.trade_date || activeChartDate})`;
+                const prevW = ctx.measureText(prevLbl).width + 10;
+                const curW = ctx.measureText(curLbl).width + 10;
+                if (sessionSepX - padL >= prevW + 6) {
+                    ctx.fillStyle = 'rgba(30, 58, 138, 0.85)';
+                    ctx.fillRect(sessionSepX - prevW - 4, padT + 4, prevW, 16);
+                    ctx.fillStyle = '#93c5fd';
+                    ctx.textAlign = 'left';
+                    ctx.fillText(prevLbl, sessionSepX - prevW + 1, padT + 15);
+                }
+                if ((padL + plotW) - sessionSepX >= curW + 6) {
+                    ctx.fillStyle = 'rgba(29, 78, 216, 0.88)';
+                    ctx.fillRect(sessionSepX + 4, padT + 4, curW, 16);
+                    ctx.fillStyle = '#dbeafe';
+                    ctx.textAlign = 'left';
+                    ctx.fillText(curLbl, sessionSepX + 9, padT + 15);
+                }
                 ctx.restore();
             }
 
             // Integrated Right-Edge Horizontal Session Volume Profile Overlay (safe gap after last candle, right-to-left anchor, Green=Sell, Red=Buy)
             if (showSessionVp && vpOverlayW > 0) {
-                const vp = computeCausalSessionVolumeProfile(allBars, causalEndIdx, vpTickCfg.stepSize);
+                const vp = computeCausalSessionVolumeProfile(tBarsRaw, causalEndIdx, vpTickCfg.stepSize);
                 const rightAxisX = padL + totalPlotW;
                 const railX = rightAxisX - vpOverlayW;
                 const railInnerW = vpOverlayW - 2;
@@ -4641,11 +4960,12 @@
             // Optional UI-Only Stopping Volume / Absorption Icons (strictly causal up to causalEndIdx, active in Replay too)
             const showStopVol = isIndChecked('ind_stopping_vol', false);
             if (showStopVol) {
-                const stopEvents = detectCausalStoppingVolumeEvents(causalAllBars, vpTickCfg.stepSize);
+                const stopEvents = detectCausalStoppingVolumeEvents(causalTBars, vpTickCfg.stepSize);
                 ctx.save();
                 stopEvents.forEach(ev => {
-                    if (ev.idx < viewStart || ev.idx > viewEnd) return;
-                    const localI = ev.idx - viewStart;
+                    const globalEvIdx = tStartOffset + ev.idx;
+                    if (globalEvIdx < viewStart || globalEvIdx > viewEnd) return;
+                    const localI = globalEvIdx - viewStart;
                     const cx = xOf(localI);
                     const isBid = ev.side === 'BID_STOP';
                     const anchorY = isBid
@@ -4708,7 +5028,7 @@
             if (showVolImb && !hasValidS3LadderForActiveChart() && !volumeHistogramLoading && !volumeHistogramError) {
                 fetchVolumeHistogramChart(true, false);
             }
-            const imbMap = showVolImb ? detectCausalVolumeImbalances(causalAllBars, 3.0) : null;
+            const imbMap = showVolImb ? detectCausalVolumeImbalances(causalTBars, 3.0) : null;
             if (showVolImb && !hasValidS3LadderForActiveChart()) {
                 ctx.save();
                 const pillY = padT + (replayState.enabled ? 30 : 6) + (showStopVol ? 38 : 0);
@@ -4732,8 +5052,8 @@
             if (showVolImb && imbMap && imbMap.size > 0) {
                 ctx.save();
                 bars.forEach((b, i) => {
-                    const globalI = viewStart + i;
-                    const imb = imbMap.get(globalI);
+                    const tIdx = (viewStart + i) - tStartOffset;
+                    const imb = tIdx >= 0 ? imbMap.get(tIdx) : null;
                     if (!imb) return;
                     const cx = xOf(i);
                     const hi = Number(b.high || 0);
@@ -4933,7 +5253,8 @@
 
                 const hudC = document.getElementById('hudCandleInfo');
                 const hudX = document.getElementById('hudCrosshairInfo');
-                const hoverImb = (showVolImb && imbMap) ? imbMap.get(viewStart + crosshairState.idx) : null;
+                const hoverTIdx = (viewStart + crosshairState.idx) - tStartOffset;
+                const hoverImb = (showVolImb && imbMap && hoverTIdx >= 0) ? imbMap.get(hoverTIdx) : null;
                 let imbHudTxt = '';
                 if (hoverImb) {
                     const parts = [];
@@ -4942,8 +5263,9 @@
                     imbHudTxt = ` | IMB: ${parts.join(' / ')}`;
                 }
                 if (hudC) {
+                    const sessPrefix = showPrevCtx && b._session ? `[${b._session} ${b._sessionDate}] ` : '';
                     hudC.textContent =
-                        `${b.time_ist} | O ${o.toFixed(2)} H ${hi.toFixed(2)} L ${lo.toFixed(2)} C ${c.toFixed(2)} ` +
+                        `${sessPrefix}${b.time_ist} | O ${o.toFixed(2)} H ${hi.toFixed(2)} L ${lo.toFixed(2)} C ${c.toFixed(2)} ` +
                         `(${candlePct >= 0 ? '+' : ''}${candlePct.toFixed(2)}%) | vs T-1: ${vsPrevPct >= 0 ? '+' : ''}${vsPrevPct.toFixed(2)}% | ` +
                         `dVAH ${vah.toFixed(2)} dPOC ${poc.toFixed(2)} dVAL ${val.toFixed(2)} [${brkState}]${imbHudTxt}`;
                 }
@@ -5030,7 +5352,10 @@
                 const maxVol = Math.max(1, ...barTotals);
                 const barW = Math.max(4, Math.min(18, stepX * 0.72));
 
-                const fullTattvaSeries = computeTattvaBspSeries(causalAllBars);
+                const fullTattvaSeries = [
+                    ...computeTattvaBspSeries(prevTaggedBars),
+                    ...computeTattvaBspSeries(causalTBars)
+                ];
                 const tattvaSeries = fullTattvaSeries.slice(viewStart, viewEnd + 1);
                 if (showTattva) {
                     bars.forEach((b, i) => {
@@ -5077,7 +5402,10 @@
                     }
                 });
 
-                const fullCvdPctVals = computeCvdPctSeries(causalAllBars);
+                const fullCvdPctVals = [
+                    ...computeCvdPctSeries(prevTaggedBars),
+                    ...computeCvdPctSeries(causalTBars)
+                ];
                 const cvdPctVals = fullCvdPctVals.slice(viewStart, viewEnd + 1);
                 if (showCvd) {
                     const minCvd = Math.min(0, ...cvdPctVals), maxCvd = Math.max(0, ...cvdPctVals);
@@ -5104,14 +5432,28 @@
                     vctx.save();
                     vctx.strokeStyle = '#22d3ee';
                     vctx.lineWidth = 1.8;
-                    vctx.beginPath();
-                    bars.forEach((b, i) => {
-                        const x = xOf(i), y = yCvd(cvdPctVals[i]);
-                        if (i === 0) vctx.moveTo(x, y);
-                        else vctx.lineTo(x, y);
+                    sessionSegments.forEach(seg => {
+                        vctx.beginPath();
+                        seg.forEach(({ i }, idxInSeg) => {
+                            const x = xOf(i), y = yCvd(cvdPctVals[i]);
+                            if (idxInSeg === 0) vctx.moveTo(x, y);
+                            else vctx.lineTo(x, y);
+                        });
+                        vctx.stroke();
                     });
-                    vctx.stroke();
                     vctx.restore();
+
+                    if (sessionSepX !== null) {
+                        vctx.save();
+                        vctx.strokeStyle = '#3b82f6';
+                        vctx.lineWidth = 2.2;
+                        vctx.setLineDash([6, 4]);
+                        vctx.beginPath();
+                        vctx.moveTo(sessionSepX, 0);
+                        vctx.lineTo(sessionSepX, vh);
+                        vctx.stroke();
+                        vctx.restore();
+                    }
 
                     const lastPct = cvdPctVals[cvdPctVals.length - 1];
                     const lastSign = lastPct >= 0 ? '+' : '';
