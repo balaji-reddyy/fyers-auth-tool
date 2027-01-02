@@ -623,8 +623,8 @@
 
         <!-- Portal Build Version Footer -->
         <footer class="border-t border-slate-700/70 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.13</strong></span>
-            <span>v2.17.13: Fix T-1 + T Context Fetch (Use S3 Ladder Endpoint + Fallback to Avoid T-2 Lambda 500)</span>
+            <span>Build Version: <strong id="portalBuildVersion" class="text-orange-300">v2.17.14</strong></span>
+            <span>v2.17.14: Fix T-1 + T Context (Auto-Infer T-1 Date + Safe Prepend Without Replacing T Bars)</span>
         </footer>
     </div>
 
@@ -3597,8 +3597,31 @@
             };
         }
 
+        function getPreviousTradingDateStr(ddmmyyyy) {
+            const dt = parseDDMMYYYYToDate(ddmmyyyy);
+            if (!dt || !dt.getTime()) return '';
+            const cur = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+            for (let step = 1; step <= 7; step++) {
+                cur.setDate(cur.getDate() - 1);
+                const dow = cur.getDay();
+                if (dow === 0 || dow === 6) continue;
+                const dd = String(cur.getDate()).padStart(2, '0');
+                const mm = String(cur.getMonth() + 1).padStart(2, '0');
+                const yyyy = cur.getFullYear();
+                return `${dd}-${mm}-${yyyy}`;
+            }
+            return '';
+        }
+
+        function resolvePrevTradingDateForActiveChart() {
+            const explicit = String(cachedDevVaChartData?.prev_trading_date || '').trim();
+            if (explicit) return explicit;
+            const anchor = String(cachedDevVaChartData?.trade_date || activeChartDate || '').trim();
+            return getPreviousTradingDateStr(anchor);
+        }
+
         async function fetchPrevDayContextChart(forceRefresh = false) {
-            const prevDate = String(cachedDevVaChartData?.prev_trading_date || '').trim();
+            const prevDate = resolvePrevTradingDateForActiveChart();
             const sym = String(activeChartSymbol || '').trim().toUpperCase();
             if (!sym || !prevDate) return null;
             const reqKey = `${sym}|${prevDate}`;
@@ -3620,7 +3643,6 @@
             if (status) status.textContent = `Loading T-1 session (${prevDate}) for ${sym}...`;
 
             try {
-                // Primary: volume_histogram reads T-1 S3 footprint directly (does not require T-2 prev_va cache, which causes HTTP 500 on developing_va_chart)
                 const mult = getSelectedTickMultiplier();
                 let histUrl = `${PROFILES_API_URL}?req_type=volume_histogram&symbol=${encodeURIComponent(sym)}&trade_date=${encodeURIComponent(prevDate)}&tick_multiplier=${mult}`;
                 if (passcode) histUrl += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
@@ -3636,7 +3658,6 @@
                     }
                 } catch (_) {}
 
-                // Fallback: developing_va_chart for T-1 if T-2 prev_va exists in backend cache
                 if (!resolvedData) {
                     let vaUrl = `${PROFILES_API_URL}?req_type=developing_va_chart&symbol=${encodeURIComponent(sym)}&trade_date=${encodeURIComponent(prevDate)}&va_pct=0.70`;
                     if (passcode) vaUrl += `&passcode=${encodeURIComponent(encodePortalPasscode(passcode))}`;
@@ -4367,13 +4388,14 @@
             }));
 
             const showPrevCtx = isIndChecked('ind_prev_day_ctx', false);
-            const prevExpectedKey = `${String(activeChartSymbol || '').trim().toUpperCase()}|${String(data.prev_trading_date || '').trim()}`;
+            const resolvedPrevDate = resolvePrevTradingDateForActiveChart();
+            const prevExpectedKey = `${String(activeChartSymbol || '').trim().toUpperCase()}|${resolvedPrevDate}`;
             const prevRawBars = (showPrevCtx && cachedPrevDayChartData && cachedPrevDayChartKey === prevExpectedKey && Array.isArray(cachedPrevDayChartData.bars))
                 ? cachedPrevDayChartData.bars
                 : [];
             const prevTaggedBars = prevRawBars.map(b => Object.assign({}, b, {
                 _session: 'T-1',
-                _sessionDate: String(data.prev_trading_date || '')
+                _sessionDate: resolvedPrevDate
             }));
 
             const tStartOffset = prevTaggedBars.length;
@@ -4849,7 +4871,7 @@
 
                 // Session badges on left & right of separator
                 ctx.font = 'bold 10px monospace';
-                const prevLbl = `T-1 (${data.prev_trading_date || ''})`;
+                const prevLbl = `T-1 (${resolvedPrevDate || ''})`;
                 const curLbl = `T (${data.trade_date || activeChartDate})`;
                 const prevW = ctx.measureText(prevLbl).width + 10;
                 const curW = ctx.measureText(curLbl).width + 10;
